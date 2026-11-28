@@ -53,6 +53,8 @@ model SiteUser {
   access_tier       String?      @db.VarChar(100) // Patreon tier name an admin gave with a manual PRO
   access_until      DateTime? // when a manual PRO ends; empty = no end
   access_note       String?      @db.VarChar(255)
+  marketing_opt_in  Boolean      @default(false) // agreed to promotional emails
+  marketing_opt_in_at DateTime? // when they last agreed; empty when not agreed
   created_at        DateTime     @default(now())
   updated_at        DateTime     @updatedAt
   sessions          Session[]

@@ -2,6 +2,7 @@ import bcrypt from "bcrypt";
 import crypto from "crypto";
 import { prisma } from "../../db/prisma.mjs";
 import { sendMail } from "../../utils/mailer.mjs";
+import { syncMarketing } from "../../utils/brevoContacts.mjs";
 import * as templates from "../../utils/emailTemplates.mjs";
 import { deleteSiteUserSessions } from "../../utils/session.mjs";
 import { passwordProblem } from "./auth.validation.mjs";
@@ -10,6 +11,9 @@ const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const RESET_TTL_MS = 60 * 60 * 1000;
 // Compared against when the email is unknown, so a miss takes as long as a hit
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
+
+// The stored pair for a choice: the date is when they agreed, empty when they did not
+const optInFields = (optIn) => ({ marketing_opt_in: optIn, marketing_opt_in_at: optIn ? new Date() : null });
 
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
 
@@ -65,10 +69,11 @@ export const publicUser = (u) => ({
   name: u.name,
   emailVerified: Boolean(u.email_verified_at),
   hasPassword: Boolean(u.password),
+  marketingOptIn: Boolean(u.marketing_opt_in),
 });
 
 class AuthService {
-  async register({ email, password, name }) {
+  async register({ email, password, name, marketingOptIn = false }) {
     const existing = await prisma.siteUser.findUnique({ where: { email } });
     if (existing) {
       // Same answer as a new sign-up; the real owner is told by email
@@ -80,7 +85,7 @@ class AuthService {
         // with a stranger's email first and keep access after the real owner signs up and confirms.
         await prisma.siteUser.update({
           where: { id: existing.id },
-          data: { password: await bcrypt.hash(password, 10), name },
+          data: { password: await bcrypt.hash(password, 10), name, ...optInFields(marketingOptIn) },
         });
         await deleteSiteUserSessions(existing.id);
         await prisma.patreonLink.deleteMany({ where: { site_user_id: existing.id } });
@@ -90,7 +95,7 @@ class AuthService {
       return;
     }
     const user = await prisma.siteUser.create({
-      data: { email, name, password: await bcrypt.hash(password, 10) },
+      data: { email, name, password: await bcrypt.hash(password, 10), ...optInFields(marketingOptIn) },
     });
     const token = await issueToken(user.id, "verify", VERIFY_TTL_MS);
     await sendQuietly(email, templates.verifyEmail(token));
@@ -132,10 +137,20 @@ class AuthService {
 
   async verifyEmail(token) {
     const userId = await consumeToken(token, "verify");
-    return prisma.siteUser.update({
+    const user = await prisma.siteUser.update({
       where: { id: userId },
       data: { email_verified_at: new Date() },
     });
+    // Only now is the address proven, so only now does it join the mailing list
+    if (user.marketing_opt_in) syncMarketing({ email: user.email, name: user.name, optIn: true });
+    return user;
+  }
+
+  async setMarketing(siteUserId, optIn) {
+    const user = await prisma.siteUser.update({ where: { id: siteUserId }, data: optInFields(optIn) });
+    // An unconfirmed address is added by verifyEmail instead
+    if (user.email_verified_at) syncMarketing({ email: user.email, name: user.name, optIn });
+    return user;
   }
 
   async resendVerification(email) {
@@ -169,6 +184,8 @@ class AuthService {
         email_verified_at: new Date(),
       },
     });
+    // The reset link confirmed the address just now (like verifyEmail), so an opted-in member joins the list
+    if (!before.email_verified_at && user.marketing_opt_in) syncMarketing({ email: user.email, name: user.name, optIn: true });
     await deleteSiteUserSessions(userId);
     await sendQuietly(user.email, templates.passwordChanged());
     return user;

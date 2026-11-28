@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1795698650.397696,
-    "seen": 1795698669.6074164,
-    "ast_hash": "901db28c8fb1e648ba6a9b341f8d3002",
+    "mtime": 1795874540.2797256,
+    "seen": 1795874559.8975818,
+    "ast_hash": "057e0f16a6cb46cea85a2cb64114ac61",
     "semantic_hash": ""
   },
   "prisma.config.ts": {
@@ -36,9 +36,9 @@
     "semantic_hash": ""
   },
   "src/config/config.mjs": {
-    "mtime": 1795592611.1107292,
-    "seen": 1795698669.607421,
-    "ast_hash": "5e160c1f3de87d4c872fe971a00a0702",
+    "mtime": 1795874477.3825278,
+    "seen": 1795874559.8976645,
+    "ast_hash": "808175e3a9f8fcb9ec97e411a26ceb9e",
     "semantic_hash": ""
   },
   "src/db/prisma.mjs": {
@@ -204,21 +204,21 @@
     "semantic_hash": ""
   },
   "src/modules/auth/auth.controller.mjs": {
-    "mtime": 1795698632.7252889,
-    "seen": 1795698669.6074464,
-    "ast_hash": "a9424fd82541ddc14265396ee5813760",
+    "mtime": 1795874506.3843,
+    "seen": 1795874559.8984578,
+    "ast_hash": "ac85af973e36e1d31b12dd48893c0f29",
     "semantic_hash": ""
   },
   "src/modules/auth/auth.service.mjs": {
-    "mtime": 1795698632.7250094,
-    "seen": 1795698669.6074476,
-    "ast_hash": "f49f047d0c3f2c6bf78770f3577e81d2",
+    "mtime": 1795874506.3840816,
+    "seen": 1795874559.8984601,
+    "ast_hash": "9d8891ca3e9fbfbd9477421de573d9a2",
     "semantic_hash": ""
   },
   "src/modules/auth/auth.test.mjs": {
-    "mtime": 1795698650.392544,
-    "seen": 1795698669.6074486,
-    "ast_hash": "1cdb4b03a89d777d348dbf91108ba558",
+    "mtime": 1795874540.2790456,
+    "seen": 1795874559.898462,
+    "ast_hash": "a5fab2fd174bdcf955370d365ffe1414",
     "semantic_hash": ""
   },
   "src/modules/auth/auth.validation.mjs": {
@@ -270,8 +270,8 @@
     "semantic_hash": ""
   },
   "src/modules/contact/contact.controller.mjs": {
-    "mtime": 1795698632.7258933,
-    "seen": 1795698669.607457,
+    "mtime": 1795699372.7115848,
+    "seen": 1795874559.8986938,
     "ast_hash": "01095a0e078df9bad950f4fe7780b60a",
     "semantic_hash": ""
   },
@@ -294,8 +294,8 @@
     "semantic_hash": ""
   },
   "src/modules/contact/contactMemberPlan.test.mjs": {
-    "mtime": 1795698650.3953085,
-    "seen": 1795698669.6074605,
+    "mtime": 1795699372.7116501,
+    "seen": 1795874559.8987842,
     "ast_hash": "e130db716aac40a4e0275325fe4abb23",
     "semantic_hash": ""
   },
@@ -402,15 +402,15 @@
     "semantic_hash": ""
   },
   "src/modules/members/members.service.mjs": {
-    "mtime": 1795639615.6205478,
-    "seen": 1795698669.607477,
-    "ast_hash": "28fdc4d860daede5bf0ed8852bff2456",
+    "mtime": 1795874506.3849497,
+    "seen": 1795874559.899252,
+    "ast_hash": "876ff1b58000739417df6e3c06d4c94b",
     "semantic_hash": ""
   },
   "src/modules/members/members.test.mjs": {
-    "mtime": 1795463800.662268,
-    "seen": 1795698669.6074777,
-    "ast_hash": "a34b6a5a059e2ab568e1718e501c535d",
+    "mtime": 1795874540.2794402,
+    "seen": 1795874559.899254,
+    "ast_hash": "ff5b78b2a49fda9fcf658813c60395ab",
     "semantic_hash": ""
   },
   "src/modules/page/page.controller.mjs": {
@@ -564,9 +564,9 @@
     "semantic_hash": ""
   },
   "src/routes/api/auth.route.mjs": {
-    "mtime": 1795698632.7253952,
-    "seen": 1795698669.6075032,
-    "ast_hash": "d4bdc153434eeacc70729a0819f76395",
+    "mtime": 1795874506.38441,
+    "seen": 1795874559.8999672,
+    "ast_hash": "a8346b9aa8fc5647a2bf223c58be5580",
     "semantic_hash": ""
   },
   "src/routes/api/blog.route.mjs": {
@@ -816,9 +816,9 @@
     "semantic_hash": ""
   },
   "src/utils/session.mjs": {
-    "mtime": 1795698611.0744822,
-    "seen": 1795698669.6075416,
-    "ast_hash": "56dd5572ecd43a557e46aeb3d7bac5a6",
+    "mtime": 1795874477.3826246,
+    "seen": 1795874559.901125,
+    "ast_hash": "e644fd938180bbafbe7fb3a48c89db11",
     "semantic_hash": ""
   },
   "src/utils/slugHelper.mjs": {
@@ -855,6 +855,18 @@
     "mtime": 1790256931.141075,
     "seen": 1795698669.607547,
     "ast_hash": "f937002ded187a7b57a09e5295a4b602",
+    "semantic_hash": ""
+  },
+  "src/utils/brevoContacts.mjs": {
+    "mtime": 1795874506.3626285,
+    "seen": 1795874559.9006052,
+    "ast_hash": "9f722184f1178090d329120f1d76d3fc",
+    "semantic_hash": ""
+  },
+  "src/utils/brevoContacts.test.mjs": {
+    "mtime": 1795874540.28344,
+    "seen": 1795874559.9006076,
+    "ast_hash": "1d0d87f018a4a69f021fd61fe87467bb",
     "semantic_hash": ""
   },
   "package-lock.json": {

@@ -33,6 +33,11 @@ authRouter.post(
   authController.profile,
 );
 authRouter.post(
+  "/marketing",
+  rateLimiter({ windowMs: 10 * MIN, max: 30, key: byIp("marketing") }),
+  authController.marketing,
+);
+authRouter.post(
   "/change-password",
   rateLimiter({ windowMs: 10 * MIN, max: 10, key: byIp("change-password") }),
   authController.changePassword,

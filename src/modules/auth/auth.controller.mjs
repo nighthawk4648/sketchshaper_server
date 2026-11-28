@@ -34,7 +34,12 @@ class AuthController {
     const email = requireEmail(req.body);
     const problem = passwordProblem(req.body.password);
     if (problem) throw new AuthError(problem);
-    await authService.register({ email, password: req.body.password, name: cleanName(req.body.name) });
+    await authService.register({
+      email,
+      password: req.body.password,
+      name: cleanName(req.body.name),
+      marketingOptIn: req.body.marketingOptIn === true,
+    });
     // Identical answer whether or not the email already had an account
     ok(res, "Check your email for a confirmation link.");
   });
@@ -57,6 +62,12 @@ class AuthController {
   profile = catchError(async (req, res) => {
     const session = await requireSession(req);
     const user = await authService.updateName(session.site_user_id, cleanName(req.body?.name));
+    ok(res, "Saved", { user: await describe(user) });
+  });
+
+  marketing = catchError(async (req, res) => {
+    const session = await requireSession(req);
+    const user = await authService.setMarketing(session.site_user_id, req.body?.optIn === true);
     ok(res, "Saved", { user: await describe(user) });
   });
 

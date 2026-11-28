@@ -13,6 +13,7 @@ const {
   PATREON_CAMPAIGN_ID,
   FRONTEND_URL,
   BREVO_API_KEY,
+  BREVO_LIST_ID,
   MAIL_FROM,
   MAIL_FROM_NAME,
   MAIL_REPLY_TO,
@@ -38,6 +39,8 @@ export const config = {
   patreon_campaign_id: PATREON_CAMPAIGN_ID,
   frontend_url: FRONTEND_URL,
   brevo_api_key: BREVO_API_KEY,
+  // The Brevo contact list that opted-in members are kept in; empty = not configured
+  brevo_list_id: Number(BREVO_LIST_ID) || null,
   mail_from: MAIL_FROM,
   mail_from_name: MAIL_FROM_NAME || "Sketch shaper",
   mail_reply_to: MAIL_REPLY_TO,

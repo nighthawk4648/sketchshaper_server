@@ -104,6 +104,20 @@ test("filters: pro, free, patreon", async () => {
   assert.deepEqual(emailsOf(await list("filter=patreon")), [mail("patron")]);
 });
 
+test("the list shows who agreed to emails, and the emails filter keeps only them", async () => {
+  assert.deepEqual(emailsOf(await list("filter=emails")), []);
+  const when = new Date();
+  await prisma.siteUser.update({ where: { id: plain.id }, data: { marketing_opt_in: true, marketing_opt_in_at: when } });
+  const data = await list("filter=emails");
+  assert.deepEqual(emailsOf(data), [mail("plain")]);
+  assert.equal(data.result[0].marketingOptIn, true);
+  assert.equal(new Date(data.result[0].marketingOptInAt).getTime(), when.getTime());
+  const detail = (await call(`/${googler.id}`)).body.data;
+  assert.equal(detail.marketingOptIn, false);
+  assert.equal(detail.marketingOptInAt, null);
+  await prisma.siteUser.update({ where: { id: plain.id }, data: { marketing_opt_in: false, marketing_opt_in_at: null } });
+});
+
 test("manual PRO makes an email or Google account PRO, shows on the website, and ends on its end date", async () => {
   const set = await setAccess(googler.id, { access: "pro", tier: " Sponsor ", note: "  Paid via WhatsApp  " });
   assert.equal(set.status, 200);

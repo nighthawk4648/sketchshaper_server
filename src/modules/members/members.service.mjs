@@ -38,6 +38,7 @@ const FILTERS = {
   polar: () => ({ polar_subscriptions: { some: {} } }),
   manual: () => ({ access: "pro" }),
   blocked: () => ({ access: "blocked" }),
+  emails: () => ({ marketing_opt_in: true }),
 };
 
 // What the admin panel sees about one account. Never includes passwords or Patreon tokens.
@@ -50,6 +51,8 @@ function memberShape(user, now = new Date()) {
     name: user.name,
     emailVerified: Boolean(user.email_verified_at),
     createdAt: user.created_at,
+    marketingOptIn: user.marketing_opt_in,
+    marketingOptInAt: user.marketing_opt_in_at,
     signInMethods: [user.password && "email", user.google_id && "google", link && "patreon"].filter(Boolean),
     access: user.access,
     accessTier: user.access_tier,

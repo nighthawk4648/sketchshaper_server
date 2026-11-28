@@ -7,6 +7,7 @@ import authRouter from "../../routes/api/auth.route.mjs";
 import globalErrorHandler from "../../middlewares/errors/globalErrorHandler.mjs";
 import { requireAdminForWrites } from "../../middlewares/auth/requireAdminForWrites.mjs";
 import { isTrustedSiteOrigin } from "../../middlewares/auth/trustedOrigin.mjs";
+import { config } from "../../config/config.mjs";
 import { devOutbox } from "../../utils/mailer.mjs";
 import { rateLimiter } from "../../utils/rateLimit.mjs";
 import { createSession } from "../../utils/session.mjs";
@@ -245,6 +246,87 @@ test("profile saves the name for a signed-in visitor and refuses everyone else",
   assert.equal((await res.json()).data.user.name, "New Name");
   assert.equal((await meOf(cookie)).name, "New Name");
   assert.equal((await prisma.siteUser.findUnique({ where: { email } })).name, "New Name");
+});
+
+// Runs fn with Brevo configured and its calls recorded instead of sent; calls to the local test server go through
+async function withBrevo(fn) {
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  const saved = [config.brevo_api_key, config.brevo_list_id];
+  [config.brevo_api_key, config.brevo_list_id] = ["test-key", 7];
+  globalThis.fetch = (url, opts) =>
+    String(url).startsWith("https://api.brevo.com/")
+      ? (calls.push({ url: String(url), body: JSON.parse(opts.body) }), Promise.resolve(new Response("{}", { status: 201 })))
+      : realFetch(url, opts);
+  try {
+    await fn(calls);
+  } finally {
+    globalThis.fetch = realFetch;
+    [config.brevo_api_key, config.brevo_list_id] = saved;
+  }
+}
+
+test("register stores the marketing choice, also when an unconfirmed account is replaced, and adds nobody to Brevo yet", async () => {
+  const IP5 = { "cf-connecting-ip": "10.9.9.5" };
+  await withBrevo(async (calls) => {
+    const yes = mail("mk-yes");
+    const no = mail("mk-no");
+    assert.equal((await post("/auth/register", { email: yes, password: PASSWORD, marketingOptIn: true }, IP5)).status, 200);
+    assert.equal((await post("/auth/register", { email: no, password: PASSWORD, marketingOptIn: "yes" }, IP5)).status, 200);
+    const a = await prisma.siteUser.findUnique({ where: { email: yes } });
+    assert.equal(a.marketing_opt_in, true);
+    assert.ok(a.marketing_opt_in_at instanceof Date);
+    const b = await prisma.siteUser.findUnique({ where: { email: no } });
+    assert.equal(b.marketing_opt_in, false);
+    assert.equal(b.marketing_opt_in_at, null);
+
+    // A newer sign-up on the same unconfirmed address replaces the old choice
+    assert.equal((await post("/auth/register", { email: yes, password: PASSWORD }, IP5)).status, 200);
+    const again = await prisma.siteUser.findUnique({ where: { email: yes } });
+    assert.equal(again.marketing_opt_in, false);
+    assert.equal(again.marketing_opt_in_at, null);
+    assert.equal(calls.length, 0, "the email is not proven yet");
+
+    // Confirming adds an opted-in member to the list, and only then
+    assert.equal((await post("/auth/register", { email: no, password: PASSWORD, marketingOptIn: true }, IP5)).status, 200);
+    assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(no) }, IP5)).status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://api.brevo.com/v3/contacts");
+    assert.equal(calls[0].body.email, no);
+    assert.deepEqual(calls[0].body.listIds, [7]);
+
+    // Confirming without an opt-in adds nobody
+    assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(yes) }, IP5)).status, 200);
+    assert.equal(calls.length, 1);
+  });
+});
+
+test("marketing: refused without a session, turns on and off, shows in /me, and syncs only confirmed emails", async () => {
+  assert.equal((await post("/auth/marketing", { optIn: true }, IP)).status, 401);
+  const email = mail("mk-switch");
+  await prisma.siteUser.create({ data: { email, password: await bcrypt.hash(PASSWORD, 10) } });
+  const cookie = await loginCookie(email, PASSWORD);
+  await withBrevo(async (calls) => {
+    const on = await post("/auth/marketing", { optIn: true }, { ...IP, Cookie: cookie });
+    assert.equal(on.status, 200);
+    assert.equal((await on.json()).data.user.marketingOptIn, true);
+    assert.equal((await meOf(cookie)).marketingOptIn, true);
+    assert.ok((await prisma.siteUser.findUnique({ where: { email } })).marketing_opt_in_at instanceof Date);
+    assert.equal(calls.length, 0, "unconfirmed email: verifyEmail adds it later");
+
+    await prisma.siteUser.update({ where: { email }, data: { email_verified_at: new Date() } });
+    assert.equal((await post("/auth/marketing", { optIn: true }, { ...IP, Cookie: cookie })).status, 200);
+    assert.equal(calls.at(-1).url, "https://api.brevo.com/v3/contacts");
+
+    const off = await post("/auth/marketing", { optIn: false }, { ...IP, Cookie: cookie });
+    assert.equal((await off.json()).data.user.marketingOptIn, false);
+    assert.equal((await meOf(cookie)).marketingOptIn, false);
+    const row = await prisma.siteUser.findUnique({ where: { email } });
+    assert.equal(row.marketing_opt_in, false);
+    assert.equal(row.marketing_opt_in_at, null);
+    assert.equal(calls.at(-1).url, "https://api.brevo.com/v3/contacts/lists/7/contacts/remove");
+    assert.deepEqual(calls.at(-1).body, { emails: [email] });
+  });
 });
 
 test("change-password checks the current password and signs out the other sessions", async () => {

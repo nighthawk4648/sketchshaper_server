@@ -1,62 +1,57 @@
-# Graph Report - nighthawk-server-mysql_version  (2026-11-26)
+# Graph Report - nighthawk-server-mysql_version  (2026-11-28)
 
 ## Corpus Check
-- 174 files · ~51,688 words
+- 177 files · ~52,920 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 1, .toml 1, .prisma 1)
 
 ## Summary
-- 795 nodes · 1948 edges · 44 communities (32 shown, 12 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 30 edges (avg confidence: 0.85)
+- 803 nodes · 1970 edges · 39 communities (32 shown, 7 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 31 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5422f86b`
+- Built from commit: `eed5c966`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - index.mjs
 - patreon.controller.mjs
-- asset.controller.mjs
+- session.mjs
 - contact.controller.mjs
 - package.json
 - extension.test.mjs
-- members.service.mjs
-- polar.test.mjs
+- pro.service.mjs
+- google.test.mjs
 - googleIndexer.mjs
 - ChunkUploadHelper
 - auth.service.mjs
 - AssetService
 - prisma.mjs
-- pro.service.mjs
-- AuthError
+- auth.route.mjs
+- adminSession.test.mjs
 - ref_node_assert
 - assetDownload.test.mjs
-- asset.service.mjs
+- asset.controller.mjs
 - publicUploads.test.mjs
-- auth.controller.mjs
-- isArrayElementExist
-- session.mjs
-- polar.controller.mjs
+- auth.test.mjs
+- BlogService
+- ref_path
+- asset.route.mjs
 - members.test.mjs
-- server.mjs
 - SketchShaper - Backend API Server
 - contactMemberPlan.test.mjs
-- oldFiles
+- sanitizeSlug
 - compilerOptions
-- removeUploads
 - cleanupFailedUploads.test.mjs
 - corsPolicy.test.mjs
 - AdminService
 - ExtensionDownloadService
-- GalleryService
-- InnovativeFurnituresService
-- SliderService
-- SocialService
-- SupportedByService
+- removeUploads
+- oldFiles
+- isArrayElementExist
 - softNotFound.test.mjs
-- PageService
 - setup-patreon.sh
 
 ## God Nodes (most connected - your core abstractions)
@@ -69,120 +64,112 @@
 7. `responseHandler()` - 24 edges
 8. `catchError()` - 22 edges
 9. `AssetService` - 22 edges
-10. `sanitizeSlug()` - 19 edges
+10. `config` - 21 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `ok()` --calls--> `responseHandler()`  [EXTRACTED]
-  src/modules/auth/auth.controller.mjs → src/utils/responseHandler.mjs
-- `approveLogin()` --calls--> `AuthError`  [EXTRACTED]
-  src/modules/extension/extension.service.mjs → src/modules/auth/auth.service.mjs
-- `startLogin()` --calls--> `AuthError`  [EXTRACTED]
-  src/modules/extension/extension.service.mjs → src/modules/auth/auth.service.mjs
-- `ok()` --calls--> `responseHandler()`  [EXTRACTED]
-  src/modules/extension/extension.controller.mjs → src/utils/responseHandler.mjs
 - `run()` --calls--> `revalidateFrontend()`  [EXTRACTED]
   src/utils/revalidate.test.mjs → src/utils/revalidate.mjs
+- `verifyAdminAuth()` --calls--> `findSession()`  [EXTRACTED]
+  src/middlewares/auth/verifyAdminAuth.mjs → src/utils/session.mjs
+- `verifyAdminAuth()` --calls--> `readCookie()`  [EXTRACTED]
+  src/middlewares/auth/verifyAdminAuth.mjs → src/utils/session.mjs
+- `resolveAccount()` --calls--> `deleteSiteUserSessions()`  [EXTRACTED]
+  src/modules/auth/accountLinking.mjs → src/utils/session.mjs
+- `ok()` --calls--> `responseHandler()`  [EXTRACTED]
+  src/modules/auth/auth.controller.mjs → src/utils/responseHandler.mjs
 
 ## Import Cycles
 - None detected.
 
-## Communities (44 total, 12 thin omitted)
+## Communities (39 total, 7 thin omitted)
 
 ### Community 0 - "index.mjs"
-Cohesion: 0.05
-Nodes (55): express, app, fakeReq, server, READ_ONLY_METHODS, requireAdminForWrites(), isTrustedSiteOrigin(), requireTrustedOrigin() (+47 more)
+Cohesion: 0.15
+Nodes (17): express, __dirname, __filename, upload, blogsRouter, categoryRouter, contactRouter, extensionDownloadRouter (+9 more)
 
 ### Community 1 - "patreon.controller.mjs"
-Cohesion: 0.09
-Nodes (32): config, resolveAccount(), SignInError, exchangeCode(), failed(), fetchProfile(), parseProfile(), GoogleController (+24 more)
+Cohesion: 0.16
+Nodes (19): resolveAccount(), SignInError, signInWithGoogle(), exchangeCode(), fetchIdentity(), parseIdentity(), PatreonApiError, refreshTokens() (+11 more)
 
-### Community 2 - "asset.controller.mjs"
-Cohesion: 0.12
-Nodes (26): catchError(), ACCESS_TYPES, AssetController, BlogsController, CategoryController, CommonController, ExtensionDownloadController, GalleryController (+18 more)
+### Community 2 - "session.mjs"
+Cohesion: 0.07
+Nodes (58): config, ADMIN_ORIGINS, SAFE_METHODS, catchError(), AdminController, AuthController, describe(), ok() (+50 more)
 
 ### Community 3 - "contact.controller.mjs"
-Cohesion: 0.08
-Nodes (21): RFC-5987, ALLOWED_MIME_TYPES, BACKEND_ROOT, __dirname, __filename, handleContactUpload(), PRIVATE_CONTACT_DIR, storage (+13 more)
+Cohesion: 0.09
+Nodes (19): RFC-5987, ALLOWED_MIME_TYPES, BACKEND_ROOT, __dirname, __filename, handleContactUpload(), PRIVATE_CONTACT_DIR, storage (+11 more)
 
 ### Community 4 - "package.json"
 Cohesion: 0.06
-Nodes (39): author, dependencies, axios@^1.20.0, bcrypt@^6.0.0, cors@^2.8.6, dotenv@^18.0.8, express@^5.3.0, googleapis@^189.0.0 (+31 more)
+Nodes (41): author, dependencies, axios@^1.20.0, bcrypt@^6.0.0, cors@^2.8.6, dotenv@^18.0.8, express@^5.3.0, googleapis@^189.0.0 (+33 more)
 
 ### Community 5 - "extension.test.mjs"
-Cohesion: 0.09
-Nodes (23): app, approve(), call(), connect(), cookieFor(), download(), fakeReq, filePath (+15 more)
+Cohesion: 0.05
+Nodes (36): app, approve(), call(), connect(), cookieFor(), download(), fakeReq, filePath (+28 more)
 
-### Community 6 - "members.service.mjs"
-Cohesion: 0.14
-Nodes (27): ACCESS, addPayment(), adFreeWhere(), deletePayment(), FILTERS, findMember(), getMember(), listMembers() (+19 more)
+### Community 6 - "pro.service.mjs"
+Cohesion: 0.06
+Nodes (59): AuthError, approveLogin(), extensionUser(), pollLogin(), startLogin(), ACCESS, addPayment(), adFreeWhere() (+51 more)
 
-### Community 7 - "polar.test.mjs"
-Cohesion: 0.08
-Nodes (18): startFakeGoogle(), app, browserLogin(), cookie(), fakeReq, mail(), person(), server (+10 more)
+### Community 7 - "google.test.mjs"
+Cohesion: 0.21
+Nodes (9): startFakeGoogle(), app, browserLogin(), cookie(), fakeReq, mail(), person(), server (+1 more)
 
 ### Community 8 - "googleIndexer.mjs"
 Cohesion: 0.17
 Nodes (20): main(), printUsageAndExit(), sleep(), urls, authCache, buildCanonicalAssetUrl(), __dirname, getCredentials() (+12 more)
 
 ### Community 9 - "ChunkUploadHelper"
-Cohesion: 0.15
-Nodes (7): ChunkUploadHelper, mkdir, readdir, rename, stat, unlink, writeFile
+Cohesion: 0.17
+Nodes (6): ChunkUploadHelper, mkdir, readdir, stat, unlink, writeFile
 
 ### Community 10 - "auth.service.mjs"
-Cohesion: 0.17
-Nodes (15): AuthService, consumeToken(), DUMMY_HASH, hashToken(), issueToken(), sendQuietly(), alreadyRegistered(), esc() (+7 more)
+Cohesion: 0.10
+Nodes (26): requireEmail(), AuthService, consumeToken(), DUMMY_HASH, hashToken(), issueToken(), optInFields(), sendQuietly() (+18 more)
 
 ### Community 12 - "prisma.mjs"
-Cohesion: 0.24
+Cohesion: 0.22
 Nodes (5): adapter, databaseUrl, prisma, CommonService, FILE_COLUMNS
 
-### Community 13 - "pro.service.mjs"
-Cohesion: 0.19
-Nodes (17): approveLogin(), extensionUser(), pollLogin(), startLogin(), accessOf(), isAdFreeTier(), isPro(), manualActive() (+9 more)
+### Community 13 - "auth.route.mjs"
+Cohesion: 0.18
+Nodes (15): isTrustedSiteOrigin(), requireTrustedOrigin(), SITE_ORIGINS, authRouter, byIp(), byIp(), extensionRouter, googleRouter (+7 more)
 
-### Community 14 - "AuthError"
-Cohesion: 0.19
-Nodes (14): AuthError, call(), createCheckout(), createCustomerSession(), listProducts(), PolarApiError, PERIOD_OF_INTERVAL, PERIODS (+6 more)
+### Community 14 - "adminSession.test.mjs"
+Cohesion: 0.14
+Nodes (12): jsonwebtoken@^9.0.3, jsonwebtoken, app, fakeReq, server, READ_ONLY_METHODS, requireAdminForWrites(), app (+4 more)
 
 ### Community 15 - "ref_node_assert"
-Cohesion: 0.14
-Nodes (10): app, server, sanitizeFileName(), storage, all, names, stamp, uploads (+2 more)
+Cohesion: 0.22
+Nodes (4): sanitizeFileName(), storage, noWait, run()
 
 ### Community 16 - "assetDownload.test.mjs"
 Cohesion: 0.12
 Nodes (7): app, content, dir, png, server, stamp, uploadsRoot
 
-### Community 17 - "asset.service.mjs"
-Cohesion: 0.22
-Nodes (5): BlogService, filterExistingAssetIds(), LINKED_ASSET_SELECT, MAX_LINKED_ASSETS, parseLinkedIds()
+### Community 17 - "asset.controller.mjs"
+Cohesion: 0.23
+Nodes (7): ACCESS_TYPES, AssetController, filterExistingAssetIds(), getLinkedParentTags(), LINKED_ASSET_SELECT, MAX_LINKED_ASSETS, parseLinkedIds()
 
 ### Community 18 - "publicUploads.test.mjs"
-Cohesion: 0.22
-Nodes (10): cacheControlFor(), isPrivateUpload(), LONG_CACHE, NO_STORE, publicUploads, refusePrivate(), ours, plainStatic (+2 more)
+Cohesion: 0.16
+Nodes (14): loadApp(), cacheControlFor(), isPrivateUpload(), LONG_CACHE, NO_STORE, publicUploads, refusePrivate(), ours (+6 more)
 
-### Community 19 - "auth.controller.mjs"
-Cohesion: 0.20
-Nodes (11): AuthController, describe(), ok(), requireEmail(), publicUser(), cleanName(), EMAIL_PATTERN, isValidEmail() (+3 more)
+### Community 19 - "auth.test.mjs"
+Cohesion: 0.15
+Nodes (9): app, cookieOf(), fakeReq, IP, loginCookie(), post(), server, stamp (+1 more)
 
-### Community 20 - "isArrayElementExist"
-Cohesion: 0.24
-Nodes (3): SubCategoryService, isArrayElementExist(), sanitizeSlug()
+### Community 21 - "ref_path"
+Cohesion: 0.16
+Nodes (7): all, names, stamp, uploads, rename, stamp, uploads
 
-### Community 21 - "session.mjs"
-Cohesion: 0.28
-Nodes (11): AdminController, ADMIN_COOKIE, ADMIN_SESSION_MS, clearSessionCookie(), cookieOptions, createSession(), deleteSession(), hashToken() (+3 more)
-
-### Community 22 - "polar.controller.mjs"
-Cohesion: 0.27
-Nodes (11): requireSession(), ExtensionController, extensionSession(), ok(), PolarController, signedInUser(), assertProDownload(), findSession() (+3 more)
+### Community 22 - "asset.route.mjs"
+Cohesion: 0.40
+Nodes (3): chunkUpload, storage, assetRouter
 
 ### Community 23 - "members.test.mjs"
 Cohesion: 0.21
 Nodes (9): app, call(), fakeReq, list(), pay(), server, setAccess(), stamp (+1 more)
-
-### Community 24 - "server.mjs"
-Cohesion: 0.24
-Nodes (8): loadApp(), keepWebhookBody(), signingKeys(), verifySignature(), WEBHOOK_PATH, indexRouter, app, checkRevalidateConfig()
 
 ### Community 25 - "SketchShaper - Backend API Server"
 Cohesion: 0.18
@@ -192,17 +179,13 @@ Nodes (10): 1. Install Dependencies, 2. Generate Prisma Client, 3. Run Developme
 Cohesion: 0.22
 Nodes (5): globalErrorHandler(), app, fakeReq, server, stamp
 
-### Community 27 - "oldFiles"
-Cohesion: 0.25
-Nodes (3): CategoryService, assetFiles(), oldFiles()
+### Community 27 - "sanitizeSlug"
+Cohesion: 0.14
+Nodes (3): CategoryService, PageService, sanitizeSlug()
 
 ### Community 28 - "compilerOptions"
 Cohesion: 0.20
 Nodes (9): compilerOptions, allowJs, checkJs, module, moduleResolution, noEmit, target, exclude (+1 more)
-
-### Community 29 - "removeUploads"
-Cohesion: 0.24
-Nodes (4): cleanupFailedUploads(), GeneralService, isReferenced(), removeUploads()
 
 ### Community 30 - "cleanupFailedUploads.test.mjs"
 Cohesion: 0.22
@@ -212,29 +195,41 @@ Nodes (4): app, server, stamp, uploads
 Cohesion: 0.32
 Nodes (5): corsOptionsFor(), corsPolicy(), SITES, app, server
 
+### Community 34 - "removeUploads"
+Cohesion: 0.12
+Nodes (5): cleanupFailedUploads(), GalleryService, SliderService, isReferenced(), removeUploads()
+
+### Community 35 - "oldFiles"
+Cohesion: 0.14
+Nodes (4): InnovativeFurnituresService, SubCategoryService, assetFiles(), oldFiles()
+
+### Community 37 - "isArrayElementExist"
+Cohesion: 0.12
+Nodes (4): GeneralService, SocialService, SupportedByService, isArrayElementExist()
+
 ### Community 39 - "softNotFound.test.mjs"
 Cohesion: 0.40
 Nodes (3): softNotFound(), app, server
 
 ## Knowledge Gaps
 - **1 isolated node(s):** `RFC-5987`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 285 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **12 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 288 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `prisma` connect `prisma.mjs` to `index.mjs`, `patreon.controller.mjs`, `asset.controller.mjs`, `contact.controller.mjs`, `members.service.mjs`, `googleIndexer.mjs`, `auth.service.mjs`, `pro.service.mjs`, `AuthError`, `ref_node_assert`, `assetDownload.test.mjs`, `asset.service.mjs`, `isArrayElementExist`, `session.mjs`, `members.test.mjs`, `contactMemberPlan.test.mjs`, `oldFiles`, `cleanupFailedUploads.test.mjs`?**
-  _High betweenness centrality (0.113) - this node is a cross-community bridge._
+- **Why does `prisma` connect `prisma.mjs` to `patreon.controller.mjs`, `session.mjs`, `contact.controller.mjs`, `pro.service.mjs`, `googleIndexer.mjs`, `auth.service.mjs`, `adminSession.test.mjs`, `assetDownload.test.mjs`, `asset.controller.mjs`, `auth.test.mjs`, `ref_path`, `members.test.mjs`, `contactMemberPlan.test.mjs`, `sanitizeSlug`, `cleanupFailedUploads.test.mjs`?**
+  _High betweenness centrality (0.112) - this node is a cross-community bridge._
 - **What connects `RFC-5987` to the rest of the system?**
   _1 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `index.mjs` be split into smaller, more focused modules?**
-  _Cohesion score 0.05016722408026756 - nodes in this community are weakly interconnected._
-- **Why does `express` connect `index.mjs` to `package.json`, `extension.test.mjs`, `softNotFound.test.mjs`, `polar.test.mjs`, `ref_node_assert`, `assetDownload.test.mjs`, `publicUploads.test.mjs`, `members.test.mjs`, `server.mjs`, `contactMemberPlan.test.mjs`, `cleanupFailedUploads.test.mjs`, `corsPolicy.test.mjs`?**
-  _High betweenness centrality (0.084) - this node is a cross-community bridge._
-- **Should `patreon.controller.mjs` be split into smaller, more focused modules?**
-  _Cohesion score 0.08705882352941176 - nodes in this community are weakly interconnected._
-- **Why does `removeUploads()` connect `removeUploads` to `GalleryService`, `InnovativeFurnituresService`, `SliderService`, `SocialService`, `SupportedByService`, `contact.controller.mjs`, `PageService`, `AssetService`, `prisma.mjs`, `asset.service.mjs`, `isArrayElementExist`, `oldFiles`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
-- **Should `asset.controller.mjs` be split into smaller, more focused modules?**
-  _Cohesion score 0.12056737588652482 - nodes in this community are weakly interconnected._
+- **Should `session.mjs` be split into smaller, more focused modules?**
+  _Cohesion score 0.0658835546475996 - nodes in this community are weakly interconnected._
+- **Why does `express` connect `index.mjs` to `package.json`, `extension.test.mjs`, `softNotFound.test.mjs`, `google.test.mjs`, `auth.route.mjs`, `adminSession.test.mjs`, `assetDownload.test.mjs`, `publicUploads.test.mjs`, `auth.test.mjs`, `asset.route.mjs`, `members.test.mjs`, `contactMemberPlan.test.mjs`, `cleanupFailedUploads.test.mjs`, `corsPolicy.test.mjs`?**
+  _High betweenness centrality (0.082) - this node is a cross-community bridge._
+- **Should `contact.controller.mjs` be split into smaller, more focused modules?**
+  _Cohesion score 0.08912655971479501 - nodes in this community are weakly interconnected._
+- **Why does `removeUploads()` connect `removeUploads` to `oldFiles`, `isArrayElementExist`, `AssetService`, `prisma.mjs`, `asset.controller.mjs`, `BlogService`, `ref_path`, `sanitizeSlug`?**
+  _High betweenness centrality (0.033) - this node is a cross-community bridge._
+- **Should `package.json` be split into smaller, more focused modules?**
+  _Cohesion score 0.057004830917874394 - nodes in this community are weakly interconnected._
