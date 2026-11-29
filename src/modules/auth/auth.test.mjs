@@ -329,6 +329,27 @@ test("marketing: refused without a session, turns on and off, shows in /me, and 
   });
 });
 
+test("marketingAsked: true after sign-up or any answer, false for a member who was never asked", async () => {
+  const IP6 = { "cf-connecting-ip": "10.9.9.6" };
+  const signedUp = mail("mk-asked-signup");
+  assert.equal((await post("/auth/register", { email: signedUp, password: PASSWORD }, IP6)).status, 200);
+  const signedUpCookie = cookieOf(await post("/auth/login", { email: signedUp, password: PASSWORD }, IP6)).split(";")[0];
+  assert.equal((await meOf(signedUpCookie)).marketingAsked, true, "the sign-up checkbox counts, ticked or not");
+
+  const never = mail("mk-asked-never");
+  await prisma.siteUser.create({ data: { email: never, password: await bcrypt.hash(PASSWORD, 10) } });
+  const neverCookie = cookieOf(await post("/auth/login", { email: never, password: PASSWORD }, IP6)).split(";")[0];
+  assert.equal((await meOf(neverCookie)).marketingAsked, false);
+
+  await withBrevo(async () => {
+    const no = await post("/auth/marketing", { optIn: false }, { ...IP6, Cookie: neverCookie });
+    const user = (await no.json()).data.user;
+    assert.equal(user.marketingAsked, true);
+    assert.equal(user.marketingOptIn, false);
+  });
+  assert.equal((await meOf(neverCookie)).marketingAsked, true);
+});
+
 test("change-password checks the current password and signs out the other sessions", async () => {
   const email = mail("change");
   const NEW = "my second password";

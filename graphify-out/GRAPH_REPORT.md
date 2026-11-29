@@ -1,17 +1,17 @@
-# Graph Report - nighthawk-server-mysql_version  (2026-11-28)
+# Graph Report - nighthawk-server-mysql_version  (2026-11-29)
 
 ## Corpus Check
-- 177 files · ~52,920 words
+- 178 files · ~53,098 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 1, .toml 1, .prisma 1)
 
 ## Summary
-- 803 nodes · 1970 edges · 39 communities (32 shown, 7 thin omitted)
+- 803 nodes · 1965 edges · 39 communities (32 shown, 7 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 31 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `eed5c966`
+- Built from commit: `e378137d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -56,27 +56,27 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `prisma` - 40 edges
-2. `express` - 39 edges
-3. `removeUploads()` - 39 edges
+2. `removeUploads()` - 39 edges
+3. `express` - 39 edges
 4. `isArrayElementExist()` - 35 edges
 5. `oldFiles()` - 34 edges
 6. `AuthError` - 29 edges
 7. `responseHandler()` - 24 edges
-8. `catchError()` - 22 edges
-9. `AssetService` - 22 edges
+8. `AssetService` - 22 edges
+9. `catchError()` - 22 edges
 10. `config` - 21 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `run()` --calls--> `revalidateFrontend()`  [EXTRACTED]
   src/utils/revalidate.test.mjs → src/utils/revalidate.mjs
-- `verifyAdminAuth()` --calls--> `findSession()`  [EXTRACTED]
-  src/middlewares/auth/verifyAdminAuth.mjs → src/utils/session.mjs
-- `verifyAdminAuth()` --calls--> `readCookie()`  [EXTRACTED]
-  src/middlewares/auth/verifyAdminAuth.mjs → src/utils/session.mjs
-- `resolveAccount()` --calls--> `deleteSiteUserSessions()`  [EXTRACTED]
-  src/modules/auth/accountLinking.mjs → src/utils/session.mjs
-- `ok()` --calls--> `responseHandler()`  [EXTRACTED]
-  src/modules/auth/auth.controller.mjs → src/utils/responseHandler.mjs
+- `requireEmail()` --calls--> `AuthError`  [EXTRACTED]
+  src/modules/auth/auth.controller.mjs → src/modules/auth/auth.service.mjs
+- `requireSession()` --calls--> `AuthError`  [EXTRACTED]
+  src/modules/auth/auth.controller.mjs → src/modules/auth/auth.service.mjs
+- `extensionSession()` --calls--> `AuthError`  [EXTRACTED]
+  src/modules/extension/extension.controller.mjs → src/modules/auth/auth.service.mjs
+- `approveLogin()` --calls--> `AuthError`  [EXTRACTED]
+  src/modules/extension/extension.service.mjs → src/modules/auth/auth.service.mjs
 
 ## Import Cycles
 - None detected.

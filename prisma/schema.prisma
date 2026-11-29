@@ -55,6 +55,7 @@ model SiteUser {
   access_note       String?      @db.VarChar(255)
   marketing_opt_in  Boolean      @default(false) // agreed to promotional emails
   marketing_opt_in_at DateTime? // when they last agreed; empty when not agreed
+  marketing_asked_at DateTime? // when they last answered the promotional-email question; empty = never asked
   created_at        DateTime     @default(now())
   updated_at        DateTime     @updatedAt
   sessions          Session[]

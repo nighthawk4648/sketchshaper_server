@@ -12,8 +12,12 @@ const RESET_TTL_MS = 60 * 60 * 1000;
 // Compared against when the email is unknown, so a miss takes as long as a hit
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
 
-// The stored pair for a choice: the date is when they agreed, empty when they did not
-const optInFields = (optIn) => ({ marketing_opt_in: optIn, marketing_opt_in_at: optIn ? new Date() : null });
+// The stored fields for an answer: opt-in date is when they agreed (empty when not); asked_at is when they answered either way
+const optInFields = (optIn) => ({
+  marketing_opt_in: optIn,
+  marketing_opt_in_at: optIn ? new Date() : null,
+  marketing_asked_at: new Date(),
+});
 
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
 
@@ -70,6 +74,7 @@ export const publicUser = (u) => ({
   emailVerified: Boolean(u.email_verified_at),
   hasPassword: Boolean(u.password),
   marketingOptIn: Boolean(u.marketing_opt_in),
+  marketingAsked: Boolean(u.marketing_asked_at),
 });
 
 class AuthService {
