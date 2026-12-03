@@ -145,3 +145,6 @@ dist
 .yarn/install-state.gz
 .pnp.*
 .vercel
+
+# graphify
+graphify-out/

@@ -3,6 +3,7 @@ import responseHandler from "../../utils/responseHandler.mjs";
 import categoryService from "./category.service.mjs";
 import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { TAG, categoryTags } from "../../utils/cacheTags.mjs";
+import { rebuildSoon } from "../search/search.indexer.mjs";
 
 class CategoryController {
   createCategory = catchError(async (req, res, next) => {
@@ -12,6 +13,7 @@ class CategoryController {
       files: req.files,
     });
     revalidateFrontend([TAG.categories]);
+    rebuildSoon();
     const resDoc = responseHandler(201, "Category created successfully", category);
     res.status(201).json(resDoc);
   });
@@ -22,6 +24,7 @@ class CategoryController {
       files: req.files,
     });
     revalidateFrontend(categoryTags({ categoryIds: [req.params.id] }));
+    rebuildSoon();
     const resDoc = responseHandler(200, "Category updated successfully", category);
     res.status(200).json(resDoc);
   });
@@ -81,6 +84,7 @@ class CategoryController {
   deleteCategory = catchError(async (req, res, next) => {
     await categoryService.deleteCategory(req.params.id);
     revalidateFrontend(categoryTags({ categoryIds: [req.params.id] }));
+    rebuildSoon();
     const resDoc = responseHandler(200, "Category deleted successfully");
     res.status(200).json(resDoc);
   });

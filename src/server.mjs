@@ -12,6 +12,7 @@ import { checkRevalidateConfig } from "./utils/revalidate.mjs";
 import { keepWebhookBody } from "./modules/polar/polar.webhook.mjs";
 import { softNotFound } from "./middlewares/softNotFound.mjs";
 import { cleanupFailedUploads } from "./middlewares/uploads/cleanupFailedUploads.mjs";
+import { startSearchIndexing } from "./modules/search/search.indexer.mjs";
 
 // Fix for BigInt serialization
 BigInt.prototype.toJSON = function () {
@@ -60,4 +61,5 @@ app.listen(config.port, () => {
     `Server is running in ${config.mode} mode at http://${config.host}:${config.port}`,
   );
   checkRevalidateConfig();
+  startSearchIndexing();
 });

@@ -11,6 +11,7 @@ import { notifyGoogleAsset, buildCanonicalAssetUrl } from "../../utils/googleInd
 import { notifyIndexNow } from "../../utils/indexNow.mjs";
 import { getLinkedParentTags } from "../../utils/linkedAssets.mjs";
 import { TAG, assetTags } from "../../utils/cacheTags.mjs";
+import { syncAssets } from "../search/search.indexer.mjs";
 
 const ACCESS_TYPES = ["free", "paid"];
 // Empty or missing means "leave as is" (create defaults to free); anything else must be a known type
@@ -78,6 +79,7 @@ class AssetController {
    */
   completeUpload = catchError(async (req, res, next) => {
     const result = await assetService.completeUpload(req.body);
+    syncAssets([result.file.asset_id]); // the file size changed
     const resDoc = responseHandler(200, result.message, result.file);
     res.status(200).json(resDoc);
   });
@@ -124,6 +126,7 @@ class AssetController {
         linked: await getLinkedParentTags(req.params.id),
       }),
     );
+    syncAssets([req.params.id]);
     const resDoc = responseHandler(
       200,
       "Preview image updated successfully",
@@ -214,6 +217,7 @@ class AssetController {
         countChanged: true,
       }),
     );
+    syncAssets([asset.id]);
     notifyGoogleAsset(
       {
         ...asset,
@@ -397,6 +401,7 @@ class AssetController {
         linked: await getLinkedParentTags(id),
       }),
     );
+    syncAssets([id]);
 
     notifyGoogleAsset(
       {
@@ -445,6 +450,7 @@ class AssetController {
         linked: await getLinkedParentTags(id),
       }),
     );
+    syncAssets([id]);
     const resDoc = responseHandler(
       200,
       `Asset marked as ${access_type} successfully`,
@@ -482,6 +488,7 @@ class AssetController {
       TAG.subCategories,
       ...(await getLinkedParentTags(ids)),
     ]);
+    syncAssets(ids);
     const resDoc = responseHandler(
       200,
       `Updated ${result.count} assets to ${access_type}`,
@@ -606,6 +613,7 @@ class AssetController {
         linked: linkedTags,
       }),
     );
+    syncAssets([id]); // runs after the delete, so the document is removed
 
     notifyGoogleAsset(existingAsset, "URL_DELETED");
     notifyIndexNow([buildCanonicalAssetUrl(existingAsset)]);

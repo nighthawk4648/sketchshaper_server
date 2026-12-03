@@ -4,6 +4,7 @@ import subcategoryService from "./sub.category.service.mjs";
 import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { TAG, categoryTags } from "../../utils/cacheTags.mjs";
 import { prisma } from "../../db/prisma.mjs";
+import { rebuildSoon } from "../search/search.indexer.mjs";
 
 class SubCategoryController {
   createSubCategory = catchError(async (req, res, next) => {
@@ -15,6 +16,7 @@ class SubCategoryController {
       ? parseInt(req.body.category_id)
       : null;
     revalidateFrontend([TAG.nav, parentCatId && TAG.category(parentCatId)]);
+    rebuildSoon();
     const resDoc = responseHandler(
       201,
       "SubCategory created successfully",
@@ -44,6 +46,7 @@ class SubCategoryController {
         subCategoryId: req.params.id,
       }),
     );
+    rebuildSoon();
 
     const resDoc = responseHandler(
       200,
@@ -105,6 +108,7 @@ class SubCategoryController {
         subCategoryId: req.params.id,
       }),
     );
+    rebuildSoon();
 
     const resDoc = responseHandler(200, "SubCategory deleted successfully");
     res.status(200).json(resDoc);

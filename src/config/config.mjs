@@ -26,6 +26,8 @@ const {
   POLAR_ACCESS_TOKEN,
   POLAR_WEBHOOK_SECRET,
   POLAR_API_URL,
+  MEILI_HOST,
+  MEILI_API_KEY,
 } = process.env;
 
 export const config = {
@@ -58,4 +60,7 @@ export const config = {
   polar_webhook_secret: POLAR_WEBHOOK_SECRET,
   // Production by default; local and test settings point at https://sandbox-api.polar.sh/v1 or a fake
   polar_api_url: (POLAR_API_URL || "https://api.polar.sh/v1").replace(/\/+$/, ""),
+  // The self-hosted Meilisearch for the catalog search; tests point the host at a dead port to test the database fallback
+  meili_host: (MEILI_HOST || "http://127.0.0.1:7700").replace(/\/+$/, ""),
+  meili_api_key: MEILI_API_KEY || undefined,
 };

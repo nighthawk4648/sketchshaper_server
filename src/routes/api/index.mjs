@@ -22,6 +22,7 @@ import { requireAdminForWrites } from "../../middlewares/auth/requireAdminForWri
 import extensionDownloadRouter from "./extension-download.route.mjs";
 import extensionRouter from "./extension.route.mjs";
 import contactRouter from "./contact.route.mjs";
+import searchRouter from "./search.route.mjs";
 
 const indexRouter = Router();
 
@@ -34,6 +35,7 @@ indexRouter.get("/", (req, res, next) => {
 });
 
 indexRouter.get("/search", commonController.search);
+indexRouter.use(searchRouter);
 
 indexRouter.use("/admins", adminRouter);
 indexRouter.use("/sliders", requireAdminForWrites, sliderRouter);
