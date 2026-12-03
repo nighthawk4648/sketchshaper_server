@@ -216,7 +216,7 @@ t("suggest: couch gives the Sofas sub-category and card-shaped items", async () 
   assert.deepEqual(found.subCategory, [{ id: 10, name: "Sofas", slug: "sofas", category: { id: 1, name: "Furniture", slug: "furniture" } }]);
   assert.deepEqual(found.category, []);
   assert.deepEqual(found.asset.map((item) => item.name).sort(), ["Grey Sofa", "Velvet Sofa"]);
-  assert.deepEqual(Object.keys(found.asset[0]).sort(), ["access_type", "cover", "cover_alt", "id", "name", "resolution", "size", "slug", "source", "sub_category"]);
+  assert.deepEqual(Object.keys(found.asset[0]).sort(), ["access_type", "cover", "cover_alt", "file_bytes", "id", "name", "resolution", "size", "slug", "source", "sub_category"]);
   const furniture = await mods.suggest("furniture");
   assert.deepEqual(furniture.category, [{ id: 1, name: "Furniture", slug: "furniture" }]);
   assert.deepEqual(await mods.suggest("a"), { asset: [], category: [], subCategory: [], fallback: false });

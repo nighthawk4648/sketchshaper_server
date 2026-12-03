@@ -17,6 +17,7 @@ const { default: googleRouter } = await import("../../routes/api/google.route.mj
 const { default: authRouter } = await import("../../routes/api/auth.route.mjs");
 const { default: globalErrorHandler } = await import("../../middlewares/errors/globalErrorHandler.mjs");
 const { createSession, SITE_COOKIE } = await import("../../utils/session.mjs");
+const { devOutbox } = await import("../../utils/mailer.mjs");
 
 const stamp = Date.now();
 const mail = (n) => `g-test-${stamp}-${n}@example.test`;
@@ -82,6 +83,15 @@ test("a new visitor is created already confirmed, signed in, with no token in th
   assert.equal(user.emailVerified, true);
   assert.equal(user.name, "Gina Google");
   assert.equal(user.isPro, false);
+});
+
+test("a new Google sign-up gets one welcome email, signing in again gets none", async () => {
+  const who = person();
+  const welcomes = () => devOutbox.filter((m) => m.to === who.email && m.subject === "Welcome to Sketch shaper").length;
+  await browserLogin(who);
+  assert.equal(welcomes(), 1);
+  await browserLogin(who);
+  assert.equal(welcomes(), 1);
 });
 
 test("coming back with the same Google account gives the same visitor, even if their email changed", async () => {

@@ -1,5 +1,8 @@
 import { prisma } from "../../db/prisma.mjs";
 import { deleteSiteUserSessions } from "../../utils/session.mjs";
+import { sendQuietly } from "../../utils/sendQuietly.mjs";
+import * as templates from "../../utils/emailTemplates.mjs";
+import { confirmEmail } from "./confirmEmail.mjs";
 
 // A sign-in problem the visitor should be told about; `code` becomes /login?error=<code>
 export class SignInError extends Error {
@@ -30,16 +33,18 @@ export async function resolveAccount({ currentUserId = null, email, name, emailV
   }
 
   if (!user) {
-    return prisma.siteUser.create({
+    const created = await prisma.siteUser.create({
       data: {
         email,
         name: name?.slice(0, 100) || null,
         email_verified_at: emailVerified ? new Date() : null,
       },
     });
+    if (emailVerified) sendQuietly(created.email, templates.welcomeEmail(created.name));
+    return created;
   }
   if (!user.email_verified_at && emailVerified && user.email === email) {
-    return prisma.siteUser.update({ where: { id: user.id }, data: { email_verified_at: new Date() } });
+    return confirmEmail(user.id);
   }
   return user;
 }

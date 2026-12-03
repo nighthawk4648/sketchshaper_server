@@ -148,3 +148,6 @@ dist
 
 # graphify
 graphify-out/
+
+# email preview output
+email-preview/

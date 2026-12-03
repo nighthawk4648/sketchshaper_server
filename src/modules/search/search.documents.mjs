@@ -156,7 +156,7 @@ export function groupDocuments(categories) {
 
 // The document fields toItem needs
 export const ITEM_FIELDS = [
-  "id", "source", "name", "slug", "cover", "cover_alt", "access", "size", "resolution", "texture_slug", "thumbnail",
+  "id", "source", "name", "slug", "cover", "cover_alt", "access", "size", "resolution", "file_bytes", "texture_slug", "thumbnail",
   "category_id", "category_name", "category_slug", "sub_category_id", "sub_category_name", "sub_category_slug",
 ];
 
@@ -171,5 +171,6 @@ export function toItem(doc) {
   if (doc.source === "polyhaven") {
     return { id: doc.id, source: "polyhaven", name: doc.name, texture_slug: doc.texture_slug, thumbnail: doc.thumbnail, access_type: "free", size: doc.size, sub_category };
   }
-  return { id: doc.id, source: "own", name: doc.name, slug: doc.slug, cover: doc.cover, cover_alt: doc.cover_alt, access_type: doc.access, size: doc.size, resolution: doc.resolution, sub_category };
+  // file_bytes: the website's size label uses the real file size when the typed size is a placeholder ("-", "free size")
+  return { id: doc.id, source: "own", name: doc.name, slug: doc.slug, cover: doc.cover, cover_alt: doc.cover_alt, access_type: doc.access, size: doc.size, resolution: doc.resolution, file_bytes: doc.file_bytes, sub_category };
 }

@@ -1,13 +1,14 @@
 import bcrypt from "bcrypt";
 import crypto from "crypto";
 import { prisma } from "../../db/prisma.mjs";
-import { sendMail } from "../../utils/mailer.mjs";
+import { sendQuietly } from "../../utils/sendQuietly.mjs";
 import { syncMarketing } from "../../utils/brevoContacts.mjs";
 import * as templates from "../../utils/emailTemplates.mjs";
 import { deleteSiteUserSessions } from "../../utils/session.mjs";
 import { passwordProblem } from "./auth.validation.mjs";
+import { confirmEmail } from "./confirmEmail.mjs";
 
-const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
+const VERIFY_TTL_MS = 10 * 60 * 1000;
 const RESET_TTL_MS = 60 * 60 * 1000;
 // Compared against when the email is unknown, so a miss takes as long as a hit
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
@@ -27,12 +28,6 @@ export class AuthError extends Error {
     this.status = status;
   }
 }
-
-// A mail failure must never change the answer (that would reveal which emails exist), but it must be loud in the logs
-const sendQuietly = (to, template) =>
-  sendMail({ to, ...template }).catch((err) =>
-    console.error(`Could not send "${template.subject}" to ${to}:`, err.message),
-  );
 
 // One live token per user and type: asking again cancels the older link
 async function issueToken(siteUserId, type, ttlMs) {
@@ -142,10 +137,7 @@ class AuthService {
 
   async verifyEmail(token) {
     const userId = await consumeToken(token, "verify");
-    const user = await prisma.siteUser.update({
-      where: { id: userId },
-      data: { email_verified_at: new Date() },
-    });
+    const user = await confirmEmail(userId);
     // Only now is the address proven, so only now does it join the mailing list
     if (user.marketing_opt_in) syncMarketing({ email: user.email, name: user.name, optIn: true });
     return user;
@@ -181,14 +173,9 @@ class AuthService {
     if (!before.email_verified_at) {
       await prisma.patreonLink.deleteMany({ where: { site_user_id: userId } });
     }
-    const user = await prisma.siteUser.update({
-      where: { id: userId },
-      data: {
-        password: await bcrypt.hash(password, 10),
-        // Opening the link proves they own the mailbox
-        email_verified_at: new Date(),
-      },
-    });
+    await prisma.siteUser.update({ where: { id: userId }, data: { password: await bcrypt.hash(password, 10) } });
+    // Opening the link proves they own the mailbox
+    const user = await confirmEmail(userId);
     // The reset link confirmed the address just now (like verifyEmail), so an opted-in member joins the list
     if (!before.email_verified_at && user.marketing_opt_in) syncMarketing({ email: user.email, name: user.name, optIn: true });
     await deleteSiteUserSessions(userId);

@@ -41,10 +41,11 @@ const post = (path, body, headers = {}) =>
   });
 const cookieOf = (res) => res.headers.getSetCookie().find((c) => c.startsWith("ss_site="));
 const tokenFromLastMail = (to) => {
-  const m = [...devOutbox].reverse().find((x) => x.to === to);
+  const m = [...devOutbox].reverse().find((x) => x.to === to && x.text.includes("token="));
   return m?.text.match(/token=([\w-]+)/)?.[1];
 };
 const mailsTo = (to) => devOutbox.filter((x) => x.to === to);
+const welcomesTo = (to) => mailsTo(to).filter((x) => x.subject === "Welcome to Sketch shaper");
 
 test("register stores a hashed password, sends a confirmation mail and signs nobody in", async () => {
   const email = mail("a");
@@ -55,7 +56,7 @@ test("register stores a hashed password, sends a confirmation mail and signs nob
   assert.ok(user.password.startsWith("$2"), "bcrypt hash");
   assert.notEqual(user.password, PASSWORD);
   assert.equal(user.email_verified_at, null);
-  assert.equal(mailsTo(email)[0].subject, "Confirm your email");
+  assert.equal(mailsTo(email)[0].subject, "Confirm your email address");
 });
 
 test("bad input is rejected: email, short password, over-long password", async () => {
@@ -118,6 +119,50 @@ test("an expired link is refused", async () => {
   assert.equal((await post("/auth/verify-email", { token })).status, 400);
 });
 
+test("the confirmation link lives 10 minutes", async () => {
+  const email = mail("ttl");
+  const IP7 = { "cf-connecting-ip": "10.9.9.7" };
+  await post("/auth/register", { email, password: PASSWORD }, IP7);
+  const row = await prisma.emailToken.findFirst({ where: { site_user: { email }, type: "verify" } });
+  const left = row.expires_at.getTime() - Date.now();
+  assert.ok(left > 9 * 60_000 && left <= 10 * 60_000, `expires in ${left} ms`);
+
+  // still inside the 10 minutes: accepted
+  await prisma.emailToken.update({ where: { id: row.id }, data: { expires_at: new Date(Date.now() + 60_000) } });
+  assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(email) }, IP7)).status, 200);
+
+  // 10 minutes have passed: refused
+  const late = mail("ttl-late");
+  await post("/auth/register", { email: late, password: PASSWORD }, IP7);
+  await prisma.emailToken.updateMany({ where: { site_user: { email: late } }, data: { expires_at: new Date(Date.now() - 1000) } });
+  assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(late) }, IP7)).status, 400);
+});
+
+test("the welcome email is sent once, when the address is first confirmed", async () => {
+  const email = mail("welcome");
+  const IP8 = { "cf-connecting-ip": "10.9.9.8" };
+  await post("/auth/register", { email, password: PASSWORD, name: "Wendy Welcome" }, IP8);
+  assert.equal(welcomesTo(email).length, 0, "nothing before confirming");
+  const token = tokenFromLastMail(email);
+  assert.equal((await post("/auth/verify-email", { token }, IP8)).status, 200);
+  assert.equal(welcomesTo(email).length, 1);
+  assert.match(welcomesTo(email)[0].text, /Welcome, Wendy!/);
+
+  assert.equal((await post("/auth/verify-email", { token }, IP8)).status, 400, "used link");
+  await post("/auth/resend-verification", { email }, IP8);
+  await post("/auth/forgot-password", { email }, IP8);
+  await post("/auth/reset-password", { token: tokenFromLastMail(email), password: "welcome new password" }, IP8);
+  assert.equal(welcomesTo(email).length, 1, "later confirmations and resets send no second welcome");
+});
+
+test("two confirmations at the same moment send one welcome", async () => {
+  const { confirmEmail } = await import("./confirmEmail.mjs");
+  const email = mail("welcome-race");
+  const user = await prisma.siteUser.create({ data: { email, name: "Race" } });
+  await Promise.all([confirmEmail(user.id), confirmEmail(user.id)]);
+  assert.equal(welcomesTo(email).length, 1);
+});
+
 test("signing up with a confirmed email looks the same but tells the owner by email", async () => {
   const email = mail("a");
   const before = mailsTo(email).length;
@@ -158,6 +203,7 @@ test("a reset link also confirms the email", async () => {
   await post("/auth/forgot-password", { email });
   await post("/auth/reset-password", { token: tokenFromLastMail(email), password: PASSWORD });
   assert.ok((await prisma.siteUser.findUnique({ where: { email } })).email_verified_at);
+  assert.equal(welcomesTo(email).length, 1, "confirming through a reset sends the welcome");
 });
 
 test("resend sends a new link only for unconfirmed accounts", async () => {

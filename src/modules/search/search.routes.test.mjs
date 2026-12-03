@@ -64,7 +64,7 @@ test("catalog and suggest answer 200 with the documented shape", { skip: up ? fa
   assert.equal(body.data.sort, "best");
   assert.deepEqual(body.data.pagination, { total: 1, totalPage: 1, currentPage: 1, limit: 21 });
   assert.deepEqual(body.data.facets, { material: { wood: 1 }, style: {}, access: { free: 1 } });
-  assert.deepEqual(body.data.result, [{ id: 1, source: "own", name: "Oak Chair", slug: "oak-chair", cover: "c.jpg", cover_alt: null, access_type: "free", size: "1 MB", resolution: "2K", sub_category: sub }]);
+  assert.deepEqual(body.data.result, [{ id: 1, source: "own", name: "Oak Chair", slug: "oak-chair", cover: "c.jpg", cover_alt: null, access_type: "free", size: "1 MB", resolution: "2K", file_bytes: 1048576, sub_category: sub }]); // no file: the bytes come from the typed size
 
   const suggested = await (await fetch(`${base}/search/suggest?q=chair`)).json();
   assert.equal(suggested.message, "Suggestions retrieved successfully");

@@ -181,6 +181,7 @@ test("toItem gives the card shape for own and Poly Haven items", () => {
     access_type: "free",
     size: "12 MB",
     resolution: "2K",
+    file_bytes: 3145728,
     sub_category,
   });
   const [oak] = textureDocuments(textures, categories);

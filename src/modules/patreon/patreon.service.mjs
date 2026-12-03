@@ -1,6 +1,7 @@
 import { prisma } from "../../db/prisma.mjs";
 import { decryptToken, encryptToken } from "../../utils/tokenCrypto.mjs";
 import { SignInError, resolveAccount } from "../auth/accountLinking.mjs";
+import { confirmEmail } from "../auth/confirmEmail.mjs";
 import * as client from "./patreon.client.mjs";
 
 
@@ -35,7 +36,7 @@ export async function signInWithPatreon({ tokens, identity, currentUserId = null
       const owner = await prisma.siteUser.findUnique({ where: { id: existing.site_user_id } });
       // e.g. people imported from the old system: confirmed once Patreon vouches for the same address
       if (!owner.email_verified_at && identity.emailVerified && owner.email === identity.email) {
-        return prisma.siteUser.update({ where: { id: owner.id }, data: { email_verified_at: new Date() } });
+        return confirmEmail(owner.id);
       }
       return owner;
     }

@@ -95,3 +95,23 @@ t("rebuildAll keeps the Poly Haven documents when Poly Haven fails, and leaves n
   const left = indexes.results.map((index) => index.uid).filter((uid) => uid.startsWith(mods.INDEX.catalog) || uid.startsWith(mods.INDEX.groups));
   assert.deepEqual(left.sort(), [mods.INDEX.catalog, mods.INDEX.groups].sort());
 });
+
+t("a sync tells the website to drop its cached search results, once the change is searchable", async () => {
+  const sent = [];
+  process.env.REVALIDATION_SECRET = "test-secret";
+  process.env.FRONTEND_REVALIDATE_URL = "http://website.test/api/revalidate";
+  globalThis.fetch = (url, init) => {
+    if (String(url) !== process.env.FRONTEND_REVALIDATE_URL) return realFetch(url, init);
+    sent.push(JSON.parse(init.body));
+    return Promise.resolve(new Response("{}"));
+  };
+  try {
+    await mods.syncAssets([asset.id]);
+    await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.REVALIDATION_SECRET;
+    delete process.env.FRONTEND_REVALIDATE_URL;
+  }
+  assert.deepEqual(sent, [{ tags: ["catalog"], paths: [] }]);
+});

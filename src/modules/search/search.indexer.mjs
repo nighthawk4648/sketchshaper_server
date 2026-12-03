@@ -4,6 +4,8 @@ import { client, INDEX } from "./search.client.mjs";
 import { CATALOG_SETTINGS, GROUPS_SETTINGS } from "./search.config.mjs";
 import { toAssetDocument, textureDocuments, groupDocuments } from "./search.documents.mjs";
 import { refreshTextureList, cachedTextureList } from "./polyhaven.mjs";
+import { revalidateFrontend } from "../../utils/revalidate.mjs";
+import { TAG } from "../../utils/cacheTags.mjs";
 
 const WAIT = { timeout: 120_000 };
 const PRIMARY_KEY = "uid";
@@ -90,6 +92,7 @@ async function rebuildOnce() {
   dirty.clear();
   if (ids.length) await syncNow(ids);
   const textures = catalog.filter((doc) => doc.source === "polyhaven").length;
+  revalidateFrontend([TAG.catalog]); // after the swap, so the website never caches the old results again
   console.log(`[search] rebuilt: ${catalog.length} items (${textures} textures) in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   return { items: catalog.length, textures };
 }
@@ -129,6 +132,7 @@ async function syncNow(ids) {
   const gone = ids.filter((id) => !found.has(id));
   if (gone.length) tasks.push(index.deleteDocuments(gone.map((id) => `asset-${id}`)));
   for (const task of tasks) await wait(task);
+  revalidateFrontend([TAG.catalog]); // only now is the change searchable
 }
 
 // Never rejects: on failure the next 60 s check does a full rebuild

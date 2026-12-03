@@ -13,6 +13,7 @@ export const TAG = {
   sliders: "sliders",
   innovative: "innovative",
   blogs: "blogs",
+  catalog: "catalog", // the website's search results (/api/catalog): purged by the search index itself, once it has changed
   asset: (id) => `asset-${id}`,
   category: (id) => `category-${id}`,
   subCategory: (id) => `subcategory-${id}`,

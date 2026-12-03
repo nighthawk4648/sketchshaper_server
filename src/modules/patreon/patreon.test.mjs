@@ -24,6 +24,7 @@ const { decryptToken, encryptToken } = await import("../../utils/tokenCrypto.mjs
 const { assertProDownload, isPro } = await import("../pro/pro.service.mjs");
 const { importLegacyUsers } = await import("./patreon.service.mjs");
 const { createSession, SITE_COOKIE } = await import("../../utils/session.mjs");
+const { devOutbox } = await import("../../utils/mailer.mjs");
 
 const stamp = Date.now();
 const mail = (n) => `pt-test-${stamp}-${n}@example.test`;
@@ -151,6 +152,15 @@ test("an outside link in next is ignored", async () => {
   assert.equal(l2, "http://site.test/");
 });
 
+test("a new Patreon sign-up gets one welcome email, signing in again gets none", async () => {
+  const who = person();
+  const welcomes = () => devOutbox.filter((m) => m.to === who.email && m.subject === "Welcome to Sketch shaper").length;
+  await browserLogin(who);
+  assert.equal(welcomes(), 1);
+  await browserLogin(who);
+  assert.equal(welcomes(), 1);
+});
+
 test("coming back with the same Patreon account gives the same visitor", async () => {
   const who = person();
   await browserLogin(who);
@@ -221,6 +231,10 @@ test("an imported (unconfirmed) Patreon user becomes confirmed when Patreon vouc
   const user = await me(session);
   assert.equal(user.id, imported.id);
   assert.equal(user.emailVerified, true);
+  const welcomes = () => devOutbox.filter((m) => m.to === who.email && m.subject === "Welcome to Sketch shaper").length;
+  assert.equal(welcomes(), 1, "confirmed by Patreon: welcome sent");
+  await browserLogin(who);
+  assert.equal(welcomes(), 1);
 });
 
 test("a tampered return path in the cookie still cannot send the visitor off the site", async () => {
