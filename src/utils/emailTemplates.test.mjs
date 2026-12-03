@@ -13,14 +13,19 @@ test("verification email: subject, link, 10 minute lifetime in html and text", (
   assert.doesNotMatch(m.html + m.text, /24 hours/);
 });
 
-test("welcome email: first name only, escaped, with the get-started links", () => {
+test("welcome email: first name only, escaped, with the three linked sections, two buttons and socials", () => {
   const m = welcomeEmail("  Alex Smith ");
   assert.equal(m.subject, "Welcome to Sketch shaper");
   assert.match(m.html, /Welcome, Alex!/);
-  assert.match(m.html, /\/extension/);
-  assert.match(m.html, /\/pricing/);
-  assert.match(m.text, /- Unlock more with Pro: https?:\/\/\S+\/pricing/);
+  assert.doesNotMatch(m.html, /ready to use/);
+  assert.match(m.html, /href="https?:\/\/\S+\/extension"[^>]*>SketchUp extension</);
+  assert.match(m.html, /href="https?:\/\/\S+\/pricing"[^>]*>Sketch shaper PRO</);
+  assert.match(m.html, /icon-pro\.png/);
+  assert.match(m.html, /social-youtube\.png/);
+  assert.doesNotMatch(m.html, /Button not working/, "two buttons: no single-link fallback");
+  assert.match(m.text, /Sketch shaper PRO \(https?:\/\/\S+\/pricing\)/);
   assert.match(m.text, /Start exploring: https?:\/\/\S+\//);
+  assert.match(m.text, /Get PRO: https?:\/\/\S+\/pricing/);
 
   const evil = welcomeEmail("<script>alert(1)</script>");
   assert.doesNotMatch(evil.html, /<script>/);

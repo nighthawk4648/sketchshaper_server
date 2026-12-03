@@ -31,7 +31,10 @@ if (at !== -1) {
     process.exit(1);
   }
   for (const mail of Object.values(emails)) {
-    await sendMail({ to, ...mail, subject: `[TEST] ${mail.subject}` });
+    await sendMail({ to, ...mail, subject: `[TEST] ${mail.subject}` }).catch((err) => {
+      console.error(`Could not send "${mail.subject}":`, err.response?.data?.message || err.message);
+      process.exit(1);
+    });
     console.log(`Sent "[TEST] ${mail.subject}" to ${to}`);
   }
 }
