@@ -53,13 +53,10 @@ class CategoryService {
 
   async getCategorys() {
     // const categorys = await Category.find();
+    // Sub-categories without their models: no reader uses them (counts come from /categories/nav)
     const categorys = await prisma.category.findMany({
       include: {
-        sub_categories: {
-          include: {
-            assets: true,
-          },
-        },
+        sub_categories: true,
       },
       orderBy: {
         id: "desc",
@@ -159,27 +156,9 @@ class CategoryService {
       where: {
         id: parseInt(id),
       },
+      // Without the models: the website and admin read only the category's own fields
       include: {
-        sub_categories: {
-          include: {
-            assets: {
-              include: {
-                sub_category: {
-                  select: {
-                    id: true,
-                    name: true,
-                    category: {
-                      select: {
-                        id: true,
-                        name: true,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
+        sub_categories: true,
       },
     });
 

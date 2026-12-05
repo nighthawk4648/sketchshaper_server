@@ -122,9 +122,9 @@ class SubCategoryService {
       where: {
         id: parseInt(id),
       },
+      // Without the models: the website and admin read only the sub-category's own fields
       include: {
         category: true,
-        assets: true,
       },
     });
     return subCategory;
