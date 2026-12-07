@@ -2,8 +2,10 @@ import { prisma } from "../db/prisma.mjs";
 import {
   notifyGoogleUrl,
   buildCanonicalAssetUrl,
+  getSiteUrl,
   isGoogleAuthAvailable,
 } from "../utils/googleIndexer.mjs";
+import { refreshTextureList, textureUrls } from "../modules/search/polyhaven.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -15,6 +17,7 @@ Usage:
   node src/scripts/indexGoogleUrls.mjs --limit <number>                   # Submit top N assets
   node src/scripts/indexGoogleUrls.mjs --all --offset <number>            # Resume from offset N
   node src/scripts/indexGoogleUrls.mjs --limit <number> --offset <number>  # Limit with offset
+  Add --textures to any batch command to submit Poly Haven texture pages (most downloaded first) instead of assets
   `);
   process.exit(exitCode);
 }
@@ -48,6 +51,7 @@ async function main() {
 
   // 2. Batch Mode Argument Parsing & Validation
   let isAll = false;
+  let textures = false;
   let limit = null;
   let offset = 0;
 
@@ -55,6 +59,8 @@ async function main() {
     const arg = args[i];
     if (arg === "--all") {
       isAll = true;
+    } else if (arg === "--textures") {
+      textures = true;
     } else if (arg === "--limit") {
       const val = parseInt(args[i + 1], 10);
       if (isNaN(val) || val <= 0) {
@@ -90,52 +96,66 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`Fetching assets from database (offset: ${offset}, limit: ${limit || "all"})...`);
-  const assets = await prisma.asset.findMany({
-    skip: offset > 0 ? offset : undefined,
-    take: limit || undefined,
-    include: {
-      sub_category: {
-        include: {
-          category: true,
+  const kind = textures ? "texture pages" : "assets";
+  let urls;
+  if (textures) {
+    console.log("Fetching the Poly Haven texture list...");
+    const list = await refreshTextureList();
+    if (!list) {
+      console.error("❌ Could not load the Poly Haven texture list. Try again later.");
+      process.exit(1);
+    }
+    const categories = await prisma.category.findMany({ include: { sub_categories: true } });
+    const all = textureUrls(categories, list, getSiteUrl());
+    urls = all.slice(offset, limit ? offset + limit : undefined);
+  } else {
+    console.log(`Fetching assets from database (offset: ${offset}, limit: ${limit || "all"})...`);
+    const assets = await prisma.asset.findMany({
+      skip: offset > 0 ? offset : undefined,
+      take: limit || undefined,
+      include: {
+        sub_category: {
+          include: {
+            category: true,
+          },
         },
       },
-    },
-    orderBy: { id: "desc" },
-  });
+      orderBy: { id: "desc" },
+    });
+    urls = assets.map(buildCanonicalAssetUrl);
+  }
 
-  if (assets.length === 0) {
-    console.log(`No assets found matching the query (offset: ${offset}).`);
+  if (urls.length === 0) {
+    console.log(`No ${kind} found matching the query (offset: ${offset}).`);
     process.exit(0);
   }
 
-  console.log(`Found ${assets.length} assets to submit to Google Indexing API.`);
+  console.log(`Found ${urls.length} ${kind} to submit to Google Indexing API.`);
 
   let successCount = 0;
   let failCount = 0;
 
-  for (let i = 0; i < assets.length; i++) {
-    const asset = assets[i];
-    const canonicalUrl = buildCanonicalAssetUrl(asset);
+  for (let i = 0; i < urls.length; i++) {
+    const canonicalUrl = urls[i];
 
     if (!canonicalUrl) {
-      console.warn(`[${i + 1}/${assets.length}] Skipping asset #${asset.id}: could not build canonical URL`);
+      console.warn(`[${i + 1}/${urls.length}] Skipping: could not build canonical URL`);
       continue;
     }
 
-    console.log(`[${i + 1}/${assets.length}] Submitting: ${canonicalUrl}`);
+    console.log(`[${i + 1}/${urls.length}] Submitting: ${canonicalUrl}`);
     const result = await notifyGoogleUrl(canonicalUrl, "URL_UPDATED");
 
     if (result?.ok) {
       successCount++;
     } else if (result?.quotaExceeded || result?.permissionDenied) {
-      const remaining = assets.length - i;
+      const remaining = urls.length - i;
       const nextOffset = offset + i;
       const reason = result.quotaExceeded ? "daily quota reached" : "permission denied";
       console.log(`\n⚠️ Stopping: ${reason}.`);
       console.log(`Submitted: ${successCount}. Remaining in this batch: ${remaining}.`);
       console.log(
-        `To resume next time, run:\n  npm run index:google -- ${limit ? `--limit ${limit}` : "--all"} --offset ${nextOffset}`
+        `To resume next time, run:\n  npm run index:google -- ${textures ? "--textures " : ""}${limit ? `--limit ${limit}` : "--all"} --offset ${nextOffset}`
       );
       break;
     } else {
@@ -143,7 +163,7 @@ async function main() {
     }
 
     // Google API quota throttle: wait 350ms between requests
-    if (i < assets.length - 1) {
+    if (i < urls.length - 1) {
       await sleep(350);
     }
   }

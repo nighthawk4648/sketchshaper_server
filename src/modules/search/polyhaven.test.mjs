@@ -8,6 +8,7 @@ import {
   textureSizeText,
   textureSlug,
   textureThumbnail,
+  textureUrls,
 } from "./polyhaven.mjs";
 
 const raw = (name, category, download_count = 0, extra = {}) => ({ name, category, download_count, ...extra });
@@ -155,4 +156,18 @@ test("refreshTextureList keeps the last good list when the fetch fails, errors, 
     assert.equal(cachedTextureList(), good);
   }
   assert.equal(logged.length, 4);
+});
+
+test("textureUrls builds the website's texture addresses and skips sub-categories the site lacks", () => {
+  const list = listTextures({
+    oak_veneer_01: raw("Oak Veneer 01", "Wood/Veneer/Oak Veneer", 5),
+    red_brick: raw("Red Brick", "Brick & Block/Brick", 3),
+  });
+  const categories = [
+    { name: "SketchUp 3D models", slug: "sketchup-3d-models", sub_categories: [{ name: "Wood", slug: "wood-models" }] },
+    { name: "Textures", slug: null, sub_categories: [{ name: "Wood", slug: null }] },
+  ];
+  assert.deepEqual(textureUrls(categories, list, "https://example.com"), ["https://example.com/textures/wood/oak-veneer-01-texture"]);
+  assert.deepEqual(textureUrls([], list, "https://example.com"), []);
+  assert.deepEqual(textureUrls(categories, null, "https://example.com"), []);
 });

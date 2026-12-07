@@ -121,3 +121,16 @@ export async function refreshTextureList() {
 }
 
 export const cachedTextureList = () => lastGood;
+
+// Full page addresses for the listed textures, the same way the website's texturePath builds them.
+// categories = DB categories with sub_categories; a texture whose sub-category the site lacks is skipped
+export function textureUrls(categories, list, siteUrl) {
+  const category = (categories ?? []).find((c) => slugify(c.name) === "textures");
+  if (!category) return [];
+  const subs = new Map((category.sub_categories ?? []).map((s) => [slugify(s.name), s]));
+  const catSlug = category.slug || slugify(category.name);
+  return (list ?? []).flatMap((t) => {
+    const sub = subs.get(t.sub);
+    return sub ? [`${siteUrl}/${catSlug}/${sub.slug || slugify(sub.name)}/${t.slug}-texture`] : [];
+  });
+}
