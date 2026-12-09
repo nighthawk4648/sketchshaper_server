@@ -1,7 +1,10 @@
 import catchError from "../../middlewares/errors/catchError.mjs";
 import responseHandler from "../../utils/responseHandler.mjs";
 import { parseCatalogQuery } from "./search.query.mjs";
-import { catalogSearch, suggest } from "./search.service.mjs";
+import { catalogSearch, imageSearch, suggest } from "./search.service.mjs";
+import { imageKind } from "./image.search.mjs";
+
+const fail = (res, statusCode, message) => res.status(statusCode).json({ statusCode, status: "error", message });
 
 class SearchController {
   catalog = catchError(async (req, res) => {
@@ -19,6 +22,20 @@ class SearchController {
     }
     const data = await suggest(req.query.q);
     res.status(200).json(responseHandler(200, "Suggestions retrieved successfully", data));
+  });
+
+  image = catchError(async (req, res) => {
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || !body.length || !imageKind(body)) return fail(res, 400, "Send one JPEG, PNG or WebP image.");
+    let data;
+    try {
+      data = await imageSearch(body);
+    } catch (error) {
+      if (error.code === "unreadable") return fail(res, 400, "Could not read this image.");
+      if (error.code === "embedder_busy" || error.code === "embedder_down") return fail(res, 503, "Photo search is unavailable right now. Please try again.");
+      throw error;
+    }
+    res.status(200).json(responseHandler(200, "Image search done", data));
   });
 }
 

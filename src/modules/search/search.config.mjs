@@ -103,6 +103,7 @@ export const CATALOG_SETTINGS = {
   synonyms,
   pagination: { maxTotalHits: 10000 }, // the default 1000 would cut the catalog
   faceting: { maxValuesPerFacet: 100, sortFacetValuesBy: { "*": "count" } },
+  embedders: { image: { source: "userProvided", dimensions: 768 } }, // photo search: we send the vectors ourselves
 };
 
 export const GROUPS_SETTINGS = {
@@ -119,3 +120,6 @@ export const SORTS = {
   lowpoly: ["own_rank:asc", "poly_score:asc", "file_bytes:asc", "seq:desc", "ph_order:asc"],
   highpoly: ["own_rank:asc", "poly_score:desc", "file_bytes:desc", "seq:desc", "ph_order:asc"],
 };
+
+// Cosine similarity of fingerprints, measured in image-search-test/cutoff.html; below minScore = "No close match"
+export const IMAGE_SEARCH = { minScore: 0.60, closeScore: 0.70, limit: 20, maxBytes: 5 * 1024 * 1024 };

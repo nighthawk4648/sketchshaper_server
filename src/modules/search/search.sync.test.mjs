@@ -13,6 +13,7 @@ let category;
 let asset;
 if (up) {
   process.env.SEARCH_INDEX_PREFIX = `test_${stamp}_${process.pid}_`;
+  process.env.IMAGE_EMBEDDER_URL = "http://127.0.0.1:9"; // a rebuild or sync starts a background fill: it must never reach a real embedder
   const [client, indexer, db] = await Promise.all([import("./search.client.mjs"), import("./search.indexer.mjs"), import("../../db/prisma.mjs")]);
   mods = { ...client, ...indexer, prisma: db.prisma };
   const { prisma } = mods;

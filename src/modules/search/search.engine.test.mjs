@@ -10,7 +10,7 @@ const t = (name, fn) => test(name, { skip }, fn);
 let mods = {};
 if (up) {
   process.env.SEARCH_INDEX_PREFIX = `test_${Date.now()}_${process.pid}_`;
-  const [client, documents, indexer, service, query, polyhaven, db] = await Promise.all([
+  const [client, documents, indexer, service, query, polyhaven, db, vectors] = await Promise.all([
     import("./search.client.mjs"),
     import("./search.documents.mjs"),
     import("./search.indexer.mjs"),
@@ -18,8 +18,9 @@ if (up) {
     import("./search.query.mjs"),
     import("./polyhaven.mjs"),
     import("../../db/prisma.mjs"),
+    import("./image.vectors.mjs"),
   ]);
-  mods = { ...client, ...documents, ...indexer, ...service, ...query, ...polyhaven, prisma: db.prisma };
+  mods = { ...client, ...documents, ...indexer, ...service, ...query, ...polyhaven, withVectors: vectors.withVectors, prisma: db.prisma };
 }
 
 const categories = [
@@ -69,7 +70,7 @@ const suggestFor = async (q) => ({ result: (await mods.suggest(q)).asset });
 
 test.before(async () => {
   if (!up) return;
-  const catalog = [...rows.map(mods.toAssetDocument), ...mods.textureDocuments(listed(), categories)];
+  const catalog = mods.withVectors([...rows.map(mods.toAssetDocument), ...mods.textureDocuments(listed(), categories)], new Map());
   assert.equal(catalog.length, 13);
   await mods.writeIndexes({ catalog, groups: mods.groupDocuments(categories) });
 });

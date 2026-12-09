@@ -46,6 +46,7 @@ console.error = () => {};
 
 test.after(async () => {
   server.close();
+  await new Promise((resolve) => setTimeout(resolve, 1000)); // the background search sync and vector fill must end before the database closes
   for (const f of fs.readdirSync(dir).filter((n) => n.startsWith(`dl-${stamp}-`))) fs.unlinkSync(path.join(dir, f));
   await prisma.category.delete({ where: { id: category.id } }); // cascades to sub-category, assets, files
   await prisma.siteUser.delete({ where: { id: member.id } });

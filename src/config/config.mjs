@@ -28,6 +28,7 @@ const {
   POLAR_API_URL,
   MEILI_HOST,
   MEILI_API_KEY,
+  IMAGE_EMBEDDER_URL,
 } = process.env;
 
 export const config = {
@@ -63,4 +64,6 @@ export const config = {
   // The self-hosted Meilisearch for the catalog search; tests point the host at a dead port to test the database fallback
   meili_host: (MEILI_HOST || "http://127.0.0.1:7700").replace(/\/+$/, ""),
   meili_api_key: MEILI_API_KEY || undefined,
+  // The image embedder (photo search) runs on this machine; this can point at another server later
+  image_embedder_url: (IMAGE_EMBEDDER_URL || "http://127.0.0.1:5055").replace(/\/+$/, ""),
 };

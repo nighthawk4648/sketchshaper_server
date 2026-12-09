@@ -11,6 +11,7 @@ const { default: globalErrorHandler } = await import("../../middlewares/errors/g
 const { client, INDEX } = await import("./search.client.mjs");
 const { writeIndexes } = await import("./search.indexer.mjs");
 const { toAssetDocument, groupDocuments } = await import("./search.documents.mjs");
+const { withVectors } = await import("./image.vectors.mjs");
 const { prisma } = await import("../../db/prisma.mjs");
 
 const app = express();
@@ -52,7 +53,7 @@ test("catalog and suggest answer 200 with the documented shape", { skip: up ? fa
     id: 1, name: "Oak Chair", slug: "oak-chair", cover: "c.jpg", cover_alt: null, resolution: "2K", size: "1 MB",
     access_type: "free", download_count: 0, keywords: null, short_description: null, sub_category: sub, file: null,
   });
-  await writeIndexes({ catalog: [doc], groups: groupDocuments([{ ...sub.category, sub_categories: [{ id: 3, name: "Chairs", slug: "chairs" }] }]) });
+  await writeIndexes({ catalog: withVectors([doc], new Map()), groups: groupDocuments([{ ...sub.category, sub_categories: [{ id: 3, name: "Chairs", slug: "chairs" }] }]) });
 
   const res = await fetch(`${base}/catalog?q=chair`);
   assert.equal(res.status, 200);

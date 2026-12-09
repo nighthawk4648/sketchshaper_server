@@ -1,8 +1,10 @@
 import { client, INDEX } from "./search.client.mjs";
-import { CATALOG_SETTINGS, SORTS, STOP_WORDS, STRONG_FIELDS } from "./search.config.mjs";
+import { CATALOG_SETTINGS, IMAGE_SEARCH, SORTS, STOP_WORDS, STRONG_FIELDS } from "./search.config.mjs";
 import { ITEM_FIELDS, toItem } from "./search.documents.mjs";
 import { buildCatalogQueries, activeFacets, engineQuery, FACETS } from "./search.query.mjs";
 import { buildAllDocuments } from "./search.indexer.mjs";
+import { embedImage } from "./image.embedder.mjs";
+import { matchLabel, toCosine, toMeiliScore } from "./image.search.mjs";
 
 const hasManyWords = (q) => q.split(" ").filter(Boolean).length >= 2;
 
@@ -181,4 +183,31 @@ export async function suggest(q) {
     subCategory: results[2].hits.map(subCategoryItem),
     fallback: false,
   };
+}
+
+// Photo search: the closest catalog items to the picture, by fingerprint
+export async function imageSearch(buffer) {
+  const { vector } = await embedImage(buffer);
+  const { minScore, limit } = IMAGE_SEARCH;
+  let hits; // { cosine, doc }
+  let fallback = false;
+  try {
+    const found = await client.index(INDEX.catalog).search(null, {
+      vector, hybrid: { embedder: "image", semanticRatio: 1.0 }, limit, rankingScoreThreshold: toMeiliScore(minScore),
+      showRankingScore: true, attributesToRetrieve: ITEM_FIELDS,
+    });
+    hits = found.hits.map((doc) => ({ cosine: toCosine(doc._rankingScore), doc }));
+  } catch (error) {
+    engineDown(error);
+    fallback = true;
+    const { catalog } = await memoryDocs();
+    hits = catalog
+      .filter((doc) => doc._vectors.image)
+      .map((doc) => ({ cosine: doc._vectors.image.reduce((sum, x, i) => sum + x * vector[i], 0), doc }))
+      .filter((hit) => hit.cosine >= minScore)
+      .sort((a, b) => b.cosine - a.cosine)
+      .slice(0, limit);
+  }
+  console.log(`[image-search] best ${hits.length ? hits[0].cosine.toFixed(3) : "none"}`);
+  return { result: hits.map(({ cosine, doc }) => ({ ...toItem(doc), match: matchLabel(cosine) })), fallback };
 }

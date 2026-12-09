@@ -441,3 +441,12 @@ model ExtensionDownload {
 
   @@unique([name])
 }
+
+// Fingerprints of the catalog's pictures, for photo search
+model ImageVector {
+  uid        String   @id @db.VarChar(191) // same as the search document uid: asset-12, ph-<slug>
+  source     String   @db.VarChar(512) // cover file name or thumbnail URL the vector was made from
+  model      String   @db.VarChar(100)
+  vector     Bytes    @db.Blob // 768 float32, little-endian
+  updated_at DateTime @updatedAt
+}

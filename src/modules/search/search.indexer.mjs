@@ -6,6 +6,8 @@ import { toAssetDocument, textureDocuments, groupDocuments } from "./search.docu
 import { refreshTextureList, cachedTextureList } from "./polyhaven.mjs";
 import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { TAG } from "../../utils/cacheTags.mjs";
+import { withVectors, loadVectors, fillVectors, fillNeeded } from "./image.vectors.mjs";
+import { embedderHealthy } from "./image.embedder.mjs";
 
 const WAIT = { timeout: 120_000 };
 const PRIMARY_KEY = "uid";
@@ -37,10 +39,10 @@ export function loadCategories() {
 }
 
 export async function buildAllDocuments({ fetchTextures }) {
-  const [rows, categories] = await Promise.all([loadAssetRows(), loadCategories()]);
+  const [rows, categories, vectors] = await Promise.all([loadAssetRows(), loadCategories(), loadVectors()]);
   const list = fetchTextures ? await refreshTextureList() : cachedTextureList();
   return {
-    catalog: [...rows.map(toAssetDocument), ...(list ? textureDocuments(list, categories) : [])],
+    catalog: withVectors([...rows.map(toAssetDocument), ...(list ? textureDocuments(list, categories) : [])], vectors),
     groups: groupDocuments(categories),
     texturesOk: Boolean(list),
   };
@@ -86,7 +88,7 @@ let needsRebuild = false;
 async function rebuildOnce() {
   const started = Date.now();
   const { catalog, groups, texturesOk } = await buildAllDocuments({ fetchTextures: true });
-  if (!texturesOk) catalog.push(...(await liveTextureDocuments()));
+  if (!texturesOk) catalog.push(...withVectors(await liveTextureDocuments(), await loadVectors())); // the live documents come back without their vectors
   await writeIndexes({ catalog, groups });
   const ids = [...dirty];
   dirty.clear();
@@ -111,6 +113,7 @@ export function rebuildAll() {
         result = await rebuildOnce();
       } while (again);
       needsRebuild = false;
+      fillVectors();
       return result;
     } catch (error) {
       needsRebuild = true;
@@ -128,7 +131,7 @@ async function syncNow(ids) {
   const index = client.index(INDEX.catalog);
   const tasks = [];
   // addDocuments replaces whole documents; ids with no row were deleted
-  if (rows.length) tasks.push(index.addDocuments(rows.map(toAssetDocument), { primaryKey: PRIMARY_KEY }));
+  if (rows.length) tasks.push(index.addDocuments(withVectors(rows.map(toAssetDocument), await loadVectors()), { primaryKey: PRIMARY_KEY }));
   const gone = ids.filter((id) => !found.has(id));
   if (gone.length) tasks.push(index.deleteDocuments(gone.map((id) => `asset-${id}`)));
   for (const task of tasks) await wait(task);
@@ -146,6 +149,7 @@ export async function syncAssets(ids) {
     console.error(`[search] sync failed: ${error.message}`);
     needsRebuild = true;
   }
+  fillVectors({ ids: list });
 }
 
 let soon = null;
@@ -162,5 +166,6 @@ export function startSearchIndexing() {
   setInterval(run, 24 * 60 * 60 * 1000).unref();
   setInterval(async () => {
     if (needsRebuild && !running && (await client.isHealthy())) run();
+    if (fillNeeded() && (await embedderHealthy())) fillVectors();
   }, 60_000).unref();
 }
