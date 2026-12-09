@@ -1,7 +1,5 @@
-// The image embedder: a small local HTTP server, one fingerprint at a time. Run with `npm run embedder`.
-import "dotenv/config";
+// The image embedder: a small local HTTP server, one fingerprint at a time. Started by main.mjs.
 import http from "node:http";
-import { pathToFileURL } from "node:url";
 import { EMBED_MODEL } from "./model.mjs";
 
 const send = (res, status, body) => {
@@ -65,12 +63,4 @@ export function createEmbedderServer({ embed, maxWaiting = 8, maxBytes = 5 * 102
       if (!res.headersSent) send(res, 500, { error: "embedding failed" });
     }
   });
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { loadModel, embedBytes } = await import("./embed.mjs"); // loaded here so tests of this file never load the model
-  await loadModel();
-  const port = Number(process.env.IMAGE_EMBEDDER_PORT) || 5055;
-  // Covers come from our own disk and may be big; visitors' photos are capped at 5 MB by the API route
-  createEmbedderServer({ embed: embedBytes, maxBytes: 20 * 1024 * 1024 }).listen(port, "127.0.0.1", () => console.log(`[embedder] ready on 127.0.0.1:${port} (${EMBED_MODEL})`));
 }
