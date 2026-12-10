@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toMeiliScore, toCosine, matchLabel, imageKind } from "./image.search.mjs";
+import { toMeiliScore, toCosine, matchLabel, imageKind, leaderFirst } from "./image.search.mjs";
+
+test("leaderFirst: the sub-category with the biggest score sum in the top hits goes first, order kept", () => {
+  const hit = (id, sub, cosine) => ({ cosine, doc: { id, sub_category_id: sub } });
+  // chairs win on sum (0.71 + 0.70 > 0.75) though a sofa is the single best
+  const hits = [hit(1, "sofa", 0.75), hit(2, "chair", 0.71), hit(3, "chair", 0.70), hit(4, "sofa", 0.62), hit(5, "chair", 0.61)];
+  assert.deepEqual(leaderFirst(hits).map((h) => h.doc.id), [2, 3, 5, 1, 4]);
+  // only the first `top` hits vote
+  assert.deepEqual(leaderFirst(hits, 1).map((h) => h.doc.id), [1, 4, 2, 3, 5]);
+  assert.deepEqual(leaderFirst([]), []);
+});
 
 test("the Meilisearch score is (1 + cosine) / 2 and converts back", () => {
   assert.equal(toMeiliScore(0.6), 0.8);

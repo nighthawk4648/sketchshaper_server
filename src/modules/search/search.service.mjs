@@ -4,7 +4,7 @@ import { ITEM_FIELDS, toItem } from "./search.documents.mjs";
 import { buildCatalogQueries, activeFacets, engineQuery, FACETS } from "./search.query.mjs";
 import { buildAllDocuments } from "./search.indexer.mjs";
 import { embedImage } from "./image.embedder.mjs";
-import { matchLabel, toCosine, toMeiliScore } from "./image.search.mjs";
+import { leaderFirst, matchLabel, toCosine, toMeiliScore } from "./image.search.mjs";
 
 const hasManyWords = (q) => q.split(" ").filter(Boolean).length >= 2;
 
@@ -209,5 +209,5 @@ export async function imageSearch(buffer) {
       .slice(0, limit);
   }
   console.log(`[image-search] best ${hits.length ? hits[0].cosine.toFixed(3) : "none"}`);
-  return { result: hits.map(({ cosine, doc }) => ({ ...toItem(doc), match: matchLabel(cosine) })), fallback };
+  return { result: leaderFirst(hits).map(({ cosine, doc }) => ({ ...toItem(doc), match: matchLabel(cosine) })), fallback };
 }
