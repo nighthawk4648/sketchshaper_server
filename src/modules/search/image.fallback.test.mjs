@@ -53,6 +53,7 @@ test("photo search is answered from the database when the engine is down, in the
   assert.equal(res.status, 200);
   const { data } = await res.json();
   assert.equal(data.fallback, true);
+  assert.deepEqual(Object.keys(data).sort(), ["fallback", "result"]); // the log facts never reach the answer
   const own = data.result.filter((item) => Object.values(assets).some((a) => a.id === item.id)); // other rows in the dev database do not matter
   assert.deepEqual(own.map((item) => [item.name, item.match]), [["Close Chair", "close"], ["Related Chair", "related"]]);
 });

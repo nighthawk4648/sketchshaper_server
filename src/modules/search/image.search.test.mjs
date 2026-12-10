@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toMeiliScore, toCosine, matchLabel, imageKind, leaderFirst } from "./image.search.mjs";
+import { toMeiliScore, toCosine, matchLabel, imageKind, leaderFirst, labelVerdict } from "./image.search.mjs";
 
 test("leaderFirst: the sub-category with the biggest score sum in the top hits goes first, order kept", () => {
   const hit = (id, sub, cosine) => ({ cosine, doc: { id, sub_category_id: sub } });
@@ -33,4 +33,19 @@ test("imageKind reads the first bytes, not the name or type", () => {
   assert.equal(imageKind(Buffer.from("RIFF....WAVEfmt ")), null);
   assert.equal(imageKind(Buffer.from("hello world, definitely not an image")), null);
   assert.equal(imageKind(Buffer.alloc(0)), null);
+});
+
+test("labelVerdict: missing or off only when the best word beats the best word of another kind by the margin", () => {
+  const query = [1, 0];
+  const labels = (missingScore, haveScore, topKind = "missing") => [
+    { name: "mirror", kind: topKind, plural: "mirrors", vector: [missingScore, 0] },
+    { name: "sofa", kind: "have", vector: [haveScore, 0] },
+  ];
+  const sure = labelVerdict(query, labels(0.8, 0.7));
+  assert.deepEqual([sure.name, sure.kind, sure.plural, sure.verdict], ["mirror", "missing", "mirrors", "missing"]);
+  assert.ok(Math.abs(sure.margin - 0.1) < 1e-9);
+  assert.equal(labelVerdict(query, labels(0.8, 0.79)).verdict, "go"); // margin 0.01 is under 0.02
+  assert.equal(labelVerdict(query, labels(0.8, 0.7, "off")).verdict, "off");
+  const have = labelVerdict(query, labels(0.7, 0.8));
+  assert.deepEqual([have.name, have.kind, have.verdict], ["sofa", "have", "go"]);
 });

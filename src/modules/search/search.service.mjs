@@ -4,7 +4,7 @@ import { ITEM_FIELDS, toItem } from "./search.documents.mjs";
 import { buildCatalogQueries, activeFacets, engineQuery, FACETS } from "./search.query.mjs";
 import { buildAllDocuments } from "./search.indexer.mjs";
 import { embedImage } from "./image.embedder.mjs";
-import { leaderFirst, matchLabel, toCosine, toMeiliScore } from "./image.search.mjs";
+import { labelVerdict, leaderFirst, matchLabel, toCosine, toMeiliScore } from "./image.search.mjs";
 
 const hasManyWords = (q) => q.split(" ").filter(Boolean).length >= 2;
 
@@ -185,7 +185,7 @@ export async function suggest(q) {
   };
 }
 
-// Photo search: the closest catalog items to the picture, by fingerprint
+// Photo search: the closest catalog items to the picture, by fingerprint. Returns { data } for the visitor and { log } for the admin log.
 export async function imageSearch(buffer) {
   const { vector } = await embedImage(buffer);
   const { minScore, limit } = IMAGE_SEARCH;
@@ -209,5 +209,14 @@ export async function imageSearch(buffer) {
       .slice(0, limit);
   }
   console.log(`[image-search] best ${hits.length ? hits[0].cosine.toFixed(3) : "none"}`);
-  return { result: leaderFirst(hits).map(({ cosine, doc }) => ({ ...toItem(doc), match: matchLabel(cosine) })), fallback };
+  const guess = labelVerdict(vector);
+  const data = { result: [], fallback };
+  if (guess.verdict !== "off") data.result = leaderFirst(hits).map(({ cosine, doc }) => ({ ...toItem(doc), match: matchLabel(cosine) }));
+  if (guess.verdict === "missing") data.notInCatalog = guess.plural;
+  const outcome = !data.result.length ? "no_match" : data.notInCatalog ? "not_in_catalog" : "results";
+  const log = {
+    guess: guess.name, guess_kind: guess.kind, margin: guess.margin, best_score: hits[0]?.cosine ?? null,
+    results: data.result.length, first_sub_category: data.result[0]?.sub_category?.name ?? null, outcome,
+  };
+  return { data, log };
 }

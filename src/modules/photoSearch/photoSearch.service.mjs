@@ -1,0 +1,68 @@
+import sharp from "sharp";
+import { prisma } from "../../db/prisma.mjs";
+import { AuthError } from "../auth/auth.service.mjs";
+
+const KEEP_DAYS = 30;
+const THUMB_SIZE = 200;
+const DAY = 24 * 60 * 60 * 1000;
+
+// Rows created before this are deleted
+export const purgeBefore = (now = new Date()) => new Date(now.getTime() - KEEP_DAYS * DAY);
+
+// Called after the answer is sent: never throws, logs no picture data
+export async function recordPhotoSearch({ buffer, area, ...facts }) {
+  try {
+    const thumb = await sharp(buffer, { limitInputPixels: 50_000_000 })
+      .resize(THUMB_SIZE, THUMB_SIZE, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 70 })
+      .toBuffer();
+    await prisma.photoSearch.create({ data: { ...facts, area, thumb } });
+  } catch (error) {
+    console.error("[photo-search-log]", error.message);
+  }
+}
+
+// Newest first; never selects the pictures
+export async function listPhotoSearches({ page = 1, limit = 20, guess = "" } = {}) {
+  const where = guess ? { guess: String(guess) } : {};
+  const take = Math.min(Math.max(parseInt(limit) || 20, 1), 100);
+  const safePage = Math.max(parseInt(page) || 1, 1);
+  const [result, total] = await Promise.all([
+    prisma.photoSearch.findMany({
+      where,
+      omit: { thumb: true },
+      orderBy: { created_at: "desc" },
+      skip: (safePage - 1) * take,
+      take,
+    }),
+    prisma.photoSearch.count({ where }),
+  ]);
+  return { result, pagination: { total, totalPages: Math.ceil(total / take) || 1, currentPage: safePage, limit: take } };
+}
+
+export async function photoSearchStats() {
+  const where = { created_at: { gte: purgeBefore() } };
+  const [guesses, outcomes] = await Promise.all([
+    prisma.photoSearch.groupBy({ by: ["guess", "guess_kind"], where, _count: { _all: true }, orderBy: { _count: { guess: "desc" } } }),
+    prisma.photoSearch.groupBy({ by: ["outcome"], where, _count: { _all: true } }),
+  ]);
+  return {
+    guesses: guesses.map((g) => ({ guess: g.guess, guess_kind: g.guess_kind, count: g._count._all })),
+    outcomes: outcomes.map((o) => ({ outcome: o.outcome, count: o._count._all })),
+    days: KEEP_DAYS,
+  };
+}
+
+export async function photoSearchThumb(id) {
+  const row = /^\d+$/.test(String(id)) ? await prisma.photoSearch.findUnique({ where: { id: Number(id) }, select: { thumb: true } }) : null;
+  if (!row) throw new AuthError("Photo search not found", 404);
+  return row.thumb;
+}
+
+const purge = () =>
+  prisma.photoSearch.deleteMany({ where: { created_at: { lt: purgeBefore() } } }).catch((error) => console.error("[photo-search-purge]", error.message));
+
+export function startPhotoSearchPurge() {
+  setTimeout(purge, 5000).unref();
+  setInterval(purge, DAY).unref();
+}

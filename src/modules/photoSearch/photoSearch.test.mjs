@@ -1,0 +1,91 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import sharp from "sharp";
+import { prisma } from "../../db/prisma.mjs";
+import photoSearchRouter from "../../routes/api/photo-search.route.mjs";
+import globalErrorHandler from "../../middlewares/errors/globalErrorHandler.mjs";
+import { createSession, ADMIN_COOKIE } from "../../utils/session.mjs";
+import { purgeBefore, recordPhotoSearch } from "./photoSearch.service.mjs";
+
+// Uses the local dev database: rows are tagged with this run's guess and removed at the end
+const stamp = Date.now();
+const GUESS = `ps-test-${stamp}`;
+const fakeReq = { ip: "1.1.1.1", get: () => "test" };
+const facts = { guess: GUESS, guess_kind: "missing", margin: 0.05, best_score: 0.8, results: 3, first_sub_category: "Chairs", outcome: "not_in_catalog" };
+
+const admin = await prisma.user.create({ data: { email: `ps-test-${stamp}@example.test`, password: "x" } });
+const { token } = await createSession({ kind: "admin", adminId: admin.id, ttlMs: 60_000 }, fakeReq);
+const cookie = `${ADMIN_COOKIE}=${token}`;
+
+const app = express();
+app.use("/api/photo-searches", photoSearchRouter);
+app.use(globalErrorHandler);
+const server = app.listen(0);
+const base = `http://127.0.0.1:${server.address().port}/api/photo-searches`;
+const realError = console.error;
+
+test.after(async () => {
+  server.close();
+  console.error = realError;
+  await prisma.photoSearch.deleteMany({ where: { guess: GUESS } });
+  await prisma.user.delete({ where: { id: admin.id } });
+  await prisma.$disconnect();
+});
+
+const png = (width, height) => sharp({ create: { width, height, channels: 3, background: "#c33" } }).png().toBuffer();
+
+test("purgeBefore is 30 days back", () => {
+  assert.equal(purgeBefore(new Date("2026-12-31T00:00:00Z")).toISOString(), "2026-12-01T00:00:00.000Z");
+});
+
+test("recordPhotoSearch stores a small webp copy, and garbage bytes make no row and no throw", async () => {
+  await recordPhotoSearch({ buffer: await png(600, 300), area: true, ...facts });
+  const rows = await prisma.photoSearch.findMany({ where: { guess: GUESS } });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].area, true);
+  assert.equal(rows[0].outcome, "not_in_catalog");
+  const meta = await sharp(rows[0].thumb).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height], ["webp", 200, 100]);
+
+  console.error = () => {};
+  await recordPhotoSearch({ buffer: Buffer.from("not a picture"), area: false, ...facts });
+  console.error = realError;
+  assert.equal(await prisma.photoSearch.count({ where: { guess: GUESS } }), 1);
+
+  await recordPhotoSearch({ buffer: await png(50, 40), area: false, ...facts }); // never enlarged
+  const small = await prisma.photoSearch.findFirst({ where: { guess: GUESS }, orderBy: { id: "desc" } });
+  assert.equal((await sharp(small.thumb).metadata()).width, 50);
+});
+
+test("every route needs an admin session", async () => {
+  for (const path of ["/", "/stats", "/1/thumb"]) assert.equal((await fetch(`${base}${path}`)).status, 401);
+});
+
+test("the list has no pictures and can filter by guess; stats count per guess and outcome", async () => {
+  const res = await fetch(`${base}?guess=${GUESS}&limit=1`, { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  const { data } = await res.json();
+  assert.equal(data.pagination.total, 2);
+  assert.equal(data.pagination.totalPages, 2);
+  assert.equal(data.result.length, 1);
+  assert.equal(data.result[0].guess, GUESS);
+  assert.equal("thumb" in data.result[0], false);
+
+  const stats = (await (await fetch(`${base}/stats`, { headers: { Cookie: cookie } })).json()).data;
+  assert.deepEqual(stats.guesses.find((g) => g.guess === GUESS), { guess: GUESS, guess_kind: "missing", count: 2 });
+  assert.ok(stats.outcomes.find((o) => o.outcome === "not_in_catalog").count >= 2);
+  assert.equal(stats.days, 30);
+});
+
+test("the thumb route sends the webp privately, and a missing or invalid id is a 404", async () => {
+  const { id } = await prisma.photoSearch.findFirst({ where: { guess: GUESS } });
+  const res = await fetch(`${base}/${id}/thumb`, { headers: { Cookie: cookie } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "image/webp");
+  assert.equal(res.headers.get("cache-control"), "private, no-store");
+  assert.equal((await sharp(Buffer.from(await res.arrayBuffer())).metadata()).format, "webp");
+  console.error = () => {};
+  for (const bad of ["0", "abc", "99999999"]) assert.equal((await fetch(`${base}/${bad}/thumb`, { headers: { Cookie: cookie } })).status, 404);
+  console.error = realError;
+});

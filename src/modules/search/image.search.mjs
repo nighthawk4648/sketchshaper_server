@@ -1,5 +1,6 @@
 // Pure helpers for photo search
 import { IMAGE_SEARCH } from "./search.config.mjs";
+import labels from "./imageLabels.json" with { type: "json" }; // made by `npm run search:labels`
 
 // With a userProvided embedder Meilisearch scores a vector hit as (1 + cosine) / 2
 export const toMeiliScore = (cosine) => (1 + cosine) / 2;
@@ -14,6 +15,18 @@ export function leaderFirst(hits, top = IMAGE_SEARCH.voteTop) {
   for (const { cosine, doc } of hits.slice(0, top)) sums.set(doc.sub_category_id, (sums.get(doc.sub_category_id) ?? 0) + cosine);
   const leader = [...sums].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
   return [...hits.filter((h) => h.doc.sub_category_id === leader), ...hits.filter((h) => h.doc.sub_category_id !== leader)];
+}
+
+// B: what the picture shows, by comparing it with the word list (unit vectors, so cosine = dot product).
+// "missing" / "off" only when the best word beats the best word of another kind by labelMargin, otherwise "go" (search as usual)
+export function labelVerdict(vector, list = labels) {
+  const scored = list.map((label) => ({ label, s: label.vector.reduce((sum, x, i) => sum + x * vector[i], 0) }));
+  const best = (items) => items.reduce((a, b) => (b.s > a.s ? b : a));
+  const top = best(scored);
+  const margin = top.s - best(scored.filter((x) => x.label.kind !== top.label.kind)).s;
+  const { name, kind, plural } = top.label;
+  const sure = margin >= IMAGE_SEARCH.labelMargin;
+  return { name, kind, plural, margin, verdict: sure && kind !== "have" ? kind : "go" };
 }
 
 // The file type from its first bytes, or null

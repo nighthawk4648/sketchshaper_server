@@ -450,3 +450,20 @@ model ImageVector {
   vector     Bytes    @db.Blob // 768 float32, little-endian
   updated_at DateTime @updatedAt
 }
+
+// Admin log of photo searches: B's guess, the outcome and a small copy of the picture. Purged after 30 days.
+model PhotoSearch {
+  id                 Int      @id @default(autoincrement())
+  created_at         DateTime @default(now())
+  area               Boolean // a box crop, not the whole photo
+  guess              String   @db.VarChar(100)
+  guess_kind         String   @db.VarChar(10)
+  margin             Float
+  best_score         Float?
+  results            Int
+  first_sub_category String?  @db.VarChar(191)
+  outcome            String   @db.VarChar(20) // results, not_in_catalog, no_match
+  thumb              Bytes    @db.MediumBlob // WebP, longest side 200 px
+
+  @@index([created_at])
+}

@@ -122,4 +122,4 @@ export const SORTS = {
 };
 
 // Cosine similarity of fingerprints, measured in image-search-test/cutoff.html; below minScore = "No close match"
-export const IMAGE_SEARCH = { minScore: 0.60, closeScore: 0.70, limit: 20, voteTop: 10, maxBytes: 5 * 1024 * 1024 };
+export const IMAGE_SEARCH = { minScore: 0.60, closeScore: 0.70, limit: 20, voteTop: 10, labelMargin: 0.02, maxBytes: 5 * 1024 * 1024 };
