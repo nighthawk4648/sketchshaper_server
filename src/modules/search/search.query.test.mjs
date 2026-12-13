@@ -29,7 +29,7 @@ test("sort defaults to best with q and newest without, and best without q become
   assert.equal(ok({}).sort, "newest");
   assert.equal(ok({ sort: "best" }).sort, "newest");
   assert.equal(ok({ q: "sofa", sort: "best" }).sort, "best");
-  for (const sort of ["newest", "oldest", "lowpoly", "highpoly"]) assert.equal(ok({ sort }).sort, sort);
+  for (const sort of ["newest", "oldest", "lowpoly", "highpoly", "popular"]) assert.equal(ok({ sort }).sort, sort);
   assert.equal(bad({ sort: "cheapest" }), "invalid sort");
 });
 

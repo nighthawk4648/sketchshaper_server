@@ -119,6 +119,7 @@ export const SORTS = {
   oldest: ["own_rank:asc", "seq:asc", "ph_order:asc"],
   lowpoly: ["own_rank:asc", "poly_score:asc", "file_bytes:asc", "seq:desc", "ph_order:asc"],
   highpoly: ["own_rank:asc", "poly_score:desc", "file_bytes:desc", "seq:desc", "ph_order:asc"],
+  popular: ["own_rank:asc", "downloads:desc", "seq:desc", "ph_order:asc"],
 };
 
 // Cosine similarity of fingerprints, measured in image-search-test/cutoff.html; below minScore = "No close match"

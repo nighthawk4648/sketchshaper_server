@@ -4,7 +4,7 @@ import { ITEM_FIELDS } from "./search.documents.mjs";
 import { INDEX } from "./search.client.mjs";
 
 const ACCESS = ["all", "free", "paid"];
-const SORT_NAMES = ["best", "newest", "oldest", "lowpoly", "highpoly"];
+const SORT_NAMES = ["best", "newest", "oldest", "lowpoly", "highpoly", "popular"];
 export const FACETS = ["material", "style", "access"];
 
 const ONE_OF = { material: MATERIALS, style: STYLES };

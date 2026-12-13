@@ -43,10 +43,10 @@ const row = (id, name, subId, extra = {}) => ({
 });
 const rows = [
   row(1, "Grey Sofa", 10, { keywords: "living room seating", short_description: "Modern upholstered three seater" }),
-  row(2, "Oak Dining Chair", 11, { short_description: "Solid oak frame" }),
+  row(2, "Oak Dining Chair", 11, { short_description: "Solid oak frame", download_count: 7 }),
   row(3, "Metal Dining Chair", 11, { short_description: "Black steel frame" }),
   row(4, "King Size Bed", 12, { access_type: "paid", short_description: "Scandinavian oak bed, shown with a bedside lamp" }),
-  row(5, "Wooden Coffee Table", 13),
+  row(5, "Wooden Coffee Table", 13, { download_count: 40 }),
   row(6, "Low Poly Armchair", 11, { resolution: "lowpoly" }),
   row(7, "High Poly Armchair", 11, { resolution: "highpoly", access_type: "paid", file: { file_size: BigInt(50 * MB) } }),
   row(8, "Velvet Sofa", 10, { access_type: "paid", short_description: "Mid-century velvet sofa" }),
@@ -200,6 +200,8 @@ t("each sort lists own items before Poly Haven", async () => {
   assert.equal(lowpoly[9], "High Poly Armchair");
   const highpoly = await check("highpoly", "High Poly Armchair", phOrder);
   assert.equal(highpoly[9], "Low Poly Armchair");
+  const popular = await check("popular", "Wooden Coffee Table", phOrder);
+  assert.deepEqual(popular.slice(1, 3), ["Oak Dining Chair", "Table Lamp"]); // then newest among 0 downloads
 });
 
 t("Poly Haven textures match by name only, never by Poly Haven's description or tags", async () => {
