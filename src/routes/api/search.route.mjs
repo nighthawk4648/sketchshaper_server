@@ -3,7 +3,7 @@ import searchController from "../../modules/search/search.controller.mjs";
 import { requireTrustedOrigin } from "../../middlewares/auth/trustedOrigin.mjs";
 import { IMAGE_SEARCH } from "../../modules/search/search.config.mjs";
 
-// No per-IP rate limit: the website server makes these calls for every visitor from one address, so a limit would throttle all visitors together. Input is capped instead (photo search: the embedder queue is the limit).
+// No per-IP rate limit. Text search is capped by its input. Photo search needs a signed-in account and is limited per account and plan (imageGate); the embedder queue is the overall limit.
 const searchRouter = Router();
 
 searchRouter.get("/catalog", searchController.catalog);
@@ -11,6 +11,7 @@ searchRouter.get("/search/suggest", searchController.suggest);
 searchRouter.post(
   "/search/image",
   requireTrustedOrigin,
+  searchController.imageGate, // before express.raw: a refused request's upload is never read
   express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: IMAGE_SEARCH.maxBytes }),
   searchController.image,
 );

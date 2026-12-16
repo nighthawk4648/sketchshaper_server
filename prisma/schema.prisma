@@ -64,6 +64,7 @@ model SiteUser {
   manual_payments   ManualPayment[]
   extension_logins  ExtensionLogin[]
   polar_subscriptions PolarSubscription[]
+  image_search_uses ImageSearchUse[]
 }
 
 // A paid membership bought through Polar, kept up to date by Polar's webhooks. Restrict: an account that
@@ -466,4 +467,14 @@ model PhotoSearch {
   thumb              Bytes    @db.MediumBlob // WebP, longest side 200 px
 
   @@index([created_at])
+}
+
+// One row per successful photo search by a signed-in account; counted over a rolling window to enforce the plan's limit
+model ImageSearchUse {
+  id           Int      @id @default(autoincrement())
+  site_user_id Int
+  created_at   DateTime @default(now())
+  site_user    SiteUser @relation(fields: [site_user_id], references: [id], onDelete: Cascade)
+
+  @@index([site_user_id, created_at])
 }

@@ -15,6 +15,11 @@ const { prisma } = await import("../../db/prisma.mjs");
 const { toBytes } = await import("./image.vectors.mjs");
 const { default: searchRouter } = await import("../../routes/api/search.route.mjs");
 const { default: globalErrorHandler } = await import("../../middlewares/errors/globalErrorHandler.mjs");
+const { createSession } = await import("../../utils/session.mjs");
+// Photo search needs a signed-in account (throwaway; deleted at the end, its sessions cascade)
+const user = await prisma.siteUser.create({ data: { email: `fallback-${Date.now()}@example.test` } });
+const { token } = await createSession({ kind: "website", siteUserId: user.id, ttlMs: 60_000 }, { get: () => null, ip: "127.0.0.1" });
+const cookie = `ss_site=${token}`;
 
 const stamp = Date.now();
 const category = await prisma.category.create({ data: { name: `imgsearch-${stamp}`, short_description: "t" } });
@@ -43,12 +48,13 @@ test.after(async () => {
   console.log = realLog;
   await prisma.imageVector.deleteMany({ where: { uid: { in: Object.values(assets).map((a) => `asset-${a.id}`) } } });
   await prisma.category.delete({ where: { id: category.id } }); // cascades to sub-category and assets
+  await prisma.siteUser.delete({ where: { id: user.id } });
   await prisma.$disconnect();
 });
 
 test("photo search is answered from the database when the engine is down, in the same order", async () => {
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api/search/image`, {
-    method: "POST", headers: { "Content-Type": "image/jpeg" }, body: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]),
+    method: "POST", headers: { "Content-Type": "image/jpeg", Cookie: cookie }, body: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]),
   });
   assert.equal(res.status, 200);
   const { data } = await res.json();

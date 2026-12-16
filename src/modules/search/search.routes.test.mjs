@@ -1,10 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { createEmbedderServer } from "../../imageEmbedder/server.mjs";
 
 const HOST = "http://127.0.0.1:7700";
 const up = await fetch(`${HOST}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
 if (up) process.env.SEARCH_INDEX_PREFIX = `test_${Date.now()}_${process.pid}_`;
+
+// Fake embedder for the photo search tests: a body ending "BAD" is unreadable, one ending "DOWN" fails
+const vec = Object.assign(new Array(768).fill(0), { 0: 1 });
+const embedder = createEmbedderServer({
+  embed: async (body) => {
+    const end = body.toString("latin1").slice(-4);
+    if (end.endsWith("BAD")) throw Object.assign(new Error("bad"), { code: "unreadable" });
+    if (end === "DOWN") throw new Error("down");
+    return vec;
+  },
+});
+await new Promise((resolve) => embedder.listen(0, "127.0.0.1", resolve));
+process.env.IMAGE_EMBEDDER_URL = `http://127.0.0.1:${embedder.address().port}`;
 
 const { default: searchRouter } = await import("../../routes/api/search.route.mjs");
 const { default: globalErrorHandler } = await import("../../middlewares/errors/globalErrorHandler.mjs");
@@ -13,6 +27,7 @@ const { writeIndexes } = await import("./search.indexer.mjs");
 const { toAssetDocument, groupDocuments } = await import("./search.documents.mjs");
 const { withVectors } = await import("./image.vectors.mjs");
 const { prisma } = await import("../../db/prisma.mjs");
+const { createSession } = await import("../../utils/session.mjs");
 
 const app = express();
 app.use("/api", searchRouter);
@@ -21,8 +36,26 @@ const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}/api`;
 console.error = () => {};
 
+const stamp = Date.now();
+const userIds = [];
+const fakeReq = { get: () => null, ip: "127.0.0.1" };
+// A throwaway signed-in account; the cookie header to send as them
+const signedIn = async (tag) => {
+  const user = await prisma.siteUser.create({ data: { email: `routes-${tag}-${stamp}@example.test` } });
+  userIds.push(user.id);
+  const { token } = await createSession({ kind: "website", siteUserId: user.id, ttlMs: 60_000 }, fakeReq);
+  return { id: user.id, cookie: `ss_site=${token}` };
+};
+const uses = (id) => prisma.imageSearchUse.count({ where: { site_user_id: id } });
+const JPEG = [0xff, 0xd8, 0xff, 0xe0, 1, 2];
+const postImage = (cookie, body = Buffer.from(JPEG), type = "image/jpeg") =>
+  fetch(`${base}/search/image`, { method: "POST", headers: { "Content-Type": type, ...(cookie && { Cookie: cookie }) }, body });
+
 test.after(async () => {
   server.close();
+  embedder.close();
+  embedder.closeAllConnections();
+  await prisma.siteUser.deleteMany({ where: { id: { in: userIds } } }); // their sessions and uses cascade
   if (up) {
     await client.deleteIndexIfExists(INDEX.catalog);
     await client.deleteIndexIfExists(INDEX.groups);
@@ -71,4 +104,36 @@ test("catalog and suggest answer 200 with the documented shape", { skip: up ? fa
   assert.equal(suggested.message, "Suggestions retrieved successfully");
   assert.equal(suggested.data.asset.length, 1);
   assert.deepEqual(suggested.data.subCategory.map((s) => s.name), ["Chairs"]);
+});
+
+test("photo search refuses a signed-out upload with a 401 without reading it", async () => {
+  const res = await postImage(null, Buffer.alloc(6 * 1024 * 1024, 1), "image/png"); // over the 5 MB cap: a 413 would mean the body was read
+  assert.equal(res.status, 401);
+  assert.equal((await res.json()).message, "Sign in to search by image.");
+});
+
+test("photo search refuses an account over its limit with a 429 and counts nothing", async () => {
+  const { id, cookie } = await signedIn("limit");
+  await prisma.imageSearchUse.createMany({ data: Array.from({ length: 10 }, () => ({ site_user_id: id })) });
+  const res = await postImage(cookie);
+  assert.equal(res.status, 429);
+  assert.equal((await res.json()).message, "You've reached your image search limit for now. Try again later, or upgrade for more.");
+  assert.equal(await uses(id), 10);
+});
+
+test("a photo search that fails does not use up a search", async () => {
+  const { id, cookie } = await signedIn("fail");
+  assert.equal((await postImage(cookie, Buffer.from("not an image"), "image/jpeg")).status, 400); // not an image
+  assert.equal((await postImage(cookie, Buffer.from([...JPEG, 0x42, 0x41, 0x44]))).status, 400); // the embedder cannot read it
+  assert.equal((await postImage(cookie, Buffer.from([...JPEG, 0x44, 0x4f, 0x57, 0x4e]))).status, 503); // the embedder fails
+  assert.equal(await uses(id), 0);
+});
+
+test("a photo search that answers 200 adds exactly one row", async () => {
+  const { id, cookie } = await signedIn("ok");
+  const res = await postImage(cookie);
+  assert.equal(res.status, 200);
+  await res.json();
+  for (let i = 0; i < 50 && !(await uses(id)); i++) await new Promise((r) => setTimeout(r, 20)); // the row is written just after the answer
+  assert.equal(await uses(id), 1);
 });

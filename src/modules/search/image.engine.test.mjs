@@ -27,6 +27,11 @@ const { client, INDEX } = await import("./search.client.mjs");
 const { writeIndexes } = await import("./search.indexer.mjs");
 const { toAssetDocument, groupDocuments } = await import("./search.documents.mjs");
 const { prisma } = await import("../../db/prisma.mjs");
+const { createSession } = await import("../../utils/session.mjs");
+// Photo search needs a signed-in account (throwaway; deleted at the end, its sessions cascade)
+const user = await prisma.siteUser.create({ data: { email: `engine-${Date.now()}@example.test` } });
+const { token } = await createSession({ kind: "website", siteUserId: user.id, ttlMs: 60_000 }, { get: () => null, ip: "127.0.0.1" });
+const cookie = `ss_site=${token}`;
 
 const app = express();
 app.use("/api", searchRouter);
@@ -37,7 +42,7 @@ const realLog = console.log;
 const realError = console.error;
 console.error = () => {};
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
-const post = (body, type = "image/jpeg") => fetch(`${base}/search/image`, { method: "POST", headers: { "Content-Type": type }, body });
+const post = (body, type = "image/jpeg") => fetch(`${base}/search/image`, { method: "POST", headers: { "Content-Type": type, Cookie: cookie }, body });
 
 test.after(async () => {
   server.close();
@@ -48,6 +53,7 @@ test.after(async () => {
     await client.deleteIndexIfExists(INDEX.catalog);
     await client.deleteIndexIfExists(INDEX.groups);
   }
+  await prisma.siteUser.delete({ where: { id: user.id } });
   await prisma.$disconnect();
 });
 
