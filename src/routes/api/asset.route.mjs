@@ -1,6 +1,7 @@
 import { Router } from "express";
 import upload from "../../middlewares/uploads/upload.mjs";
 import chunkUpload from "../../middlewares/uploads/chunkUpload.mjs";
+import { verifyAdminAuth } from "../../middlewares/auth/verifyAdminAuth.mjs";
 import assetController from "../../modules/asset/asset.controller.mjs";
 
 const assetRouter = Router();
@@ -17,6 +18,9 @@ assetRouter.post("/complete", assetController.completeUpload);
 
 // Get assets with pagination (must come before /:id route)
 assetRouter.get("/pages", assetController.getAssetsByPagination);
+
+// Numbers for the admin Assets page (must come before /:id)
+assetRouter.get("/stats", verifyAdminAuth, assetController.getStats);
 
 // Slim list for the website sitemap (must come before /:id)
 assetRouter.get("/sitemap", assetController.getSitemapAssets);

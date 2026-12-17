@@ -8,8 +8,12 @@ import {
   filterExistingAssetIds,
 } from "../../utils/linkedAssets.mjs";
 import { removeUploads, oldFiles } from "../../utils/uploadFiles.mjs";
+import { fillDownloadDays } from "./downloadDays.mjs";
 import fs from "fs";
 import path from "path";
+
+// Same meaning as the admin table's "No 3D file": no AssetFile row, or an empty main_file
+const MISSING_FILE_WHERE = { OR: [{ file: { is: null } }, { file: { main_file: "" } }] };
 
 /**
  * Convert BigInt values to strings for JSON serialization
@@ -799,8 +803,10 @@ class AssetService {
     access_type = "",
     sub_category_id = "",
     sort_by = "id",
+    missing_file = false,
   }) {
     const where = {};
+    if (missing_file) Object.assign(where, MISSING_FILE_WHERE);
 
     if (search && search.trim() !== "") {
       where.name = {
@@ -952,9 +958,36 @@ class AssetService {
     await removeUploads([asset.cover, asset.file?.main_file, ...asset.images.map((i) => i.image)]);
   }
 
-  // Raw SQL so the add is atomic and, unlike prisma.update, leaves updated_at alone
+  // Raw SQL so the add is atomic and, unlike prisma.update, leaves updated_at alone.
+  // Also adds to today's (UTC) row of the daily totals.
   countDownload(id) {
-    return prisma.$executeRaw`UPDATE Asset SET download_count = download_count + 1 WHERE id = ${id}`;
+    return prisma.$transaction([
+      prisma.$executeRaw`UPDATE Asset SET download_count = download_count + 1 WHERE id = ${id}`,
+      prisma.$executeRaw`INSERT INTO DownloadDay (day, count) VALUES (UTC_DATE(), 1) ON DUPLICATE KEY UPDATE count = count + 1`,
+    ]);
+  }
+
+  async getStats() {
+    const now = new Date();
+    const today = new Date(now.toISOString().slice(0, 10));
+    const [total, addedThisWeek, pro, free, missingFile, sum, rows] = await Promise.all([
+      prisma.asset.count(),
+      prisma.asset.count({ where: { created_at: { gte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) } } }),
+      prisma.asset.count({ where: { access_type: "paid" } }),
+      prisma.asset.count({ where: { access_type: "free" } }),
+      prisma.asset.count({ where: MISSING_FILE_WHERE }),
+      prisma.asset.aggregate({ _sum: { download_count: true } }),
+      prisma.downloadDay.findMany(), // one row per day
+    ]);
+    return {
+      total,
+      addedThisWeek,
+      pro,
+      free,
+      missingFile,
+      downloads: sum._sum.download_count ?? 0,
+      downloadsByDay: fillDownloadDays(rows, today),
+    };
   }
 
   /**

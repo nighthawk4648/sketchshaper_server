@@ -524,7 +524,7 @@ class AssetController {
   });
 
   getAssetsByPagination = catchError(async (req, res, next) => {
-    const { page, limit, order, search, access_type, sub_category_id, sort_by } =
+    const { page, limit, order, search, access_type, sub_category_id, sort_by, missing_file } =
       req.query;
     const assets = await assetService.getAssetsByPagination({
       page: parseInt(page) || 1,
@@ -534,6 +534,7 @@ class AssetController {
       access_type,
       sub_category_id,
       sort_by,
+      missing_file: missing_file === "1",
     });
     const resDoc = responseHandler(
       200,
@@ -541,6 +542,11 @@ class AssetController {
       assets,
     );
     res.status(200).json(resDoc);
+  });
+
+  getStats = catchError(async (req, res, next) => {
+    const stats = await assetService.getStats();
+    res.status(200).json(responseHandler(200, "Asset stats", stats));
   });
 
   getAsset = catchError(async (req, res, next) => {

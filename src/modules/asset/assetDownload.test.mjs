@@ -6,7 +6,7 @@ import express from "express";
 import { prisma } from "../../db/prisma.mjs";
 import assetRouter from "../../routes/api/asset.route.mjs";
 import globalErrorHandler from "../../middlewares/errors/globalErrorHandler.mjs";
-import { createSession, SITE_COOKIE } from "../../utils/session.mjs";
+import { createSession, SITE_COOKIE, ADMIN_COOKIE } from "../../utils/session.mjs";
 
 // Uses the local dev database and uploads folder: throwaway rows and files, removed at the end
 const stamp = Date.now();
@@ -35,6 +35,13 @@ const vanished = await makeAsset("gone", "free", `sketchshaper-pro/dl-${stamp}-m
 const member = await prisma.siteUser.create({ data: { email: `dl-test-${stamp}@example.test`, access: "pro" } });
 const { token } = await createSession({ kind: "website", siteUserId: member.id, ttlMs: 60_000 }, { ip: "1.1.1.1", get: () => "t" });
 const proCookie = `${SITE_COOKIE}=${token}`;
+const admin = await prisma.user.create({ data: { email: `dl-test-${stamp}@example.test`, password: "unused" } });
+const adminSession = await createSession({ kind: "admin", adminId: admin.id, ttlMs: 60_000 }, { ip: "1.1.1.1", get: () => "t" });
+const adminCookie = `${ADMIN_COOKIE}=${adminSession.token}`;
+
+// Downloads in these tests also bump today's daily total; it is put back at the end
+const todayRow = () => prisma.$queryRaw`SELECT count FROM DownloadDay WHERE day = UTC_DATE()`.then((r) => (r[0] ? Number(r[0].count) : null));
+const dayCountBefore = await todayRow();
 
 const app = express();
 app.use(express.json());
@@ -50,6 +57,10 @@ test.after(async () => {
   for (const f of fs.readdirSync(dir).filter((n) => n.startsWith(`dl-${stamp}-`))) fs.unlinkSync(path.join(dir, f));
   await prisma.category.delete({ where: { id: category.id } }); // cascades to sub-category, assets, files
   await prisma.siteUser.delete({ where: { id: member.id } });
+  await prisma.user.delete({ where: { id: admin.id } }); // cascades to its session
+  await (dayCountBefore === null
+    ? prisma.$executeRaw`DELETE FROM DownloadDay WHERE day = UTC_DATE()`
+    : prisma.$executeRaw`UPDATE DownloadDay SET count = ${dayCountBefore} WHERE day = UTC_DATE()`);
   await prisma.$disconnect();
 });
 
@@ -159,9 +170,11 @@ test("a download adds one to the count; resumed pieces, HEAD checks and refused 
   const model = await makeAsset("counted", "paid", fileOf(`dl-${stamp}-counted.skp`));
   const before = await prisma.asset.findUnique({ where: { id: model.id } });
   assert.equal(before.download_count, 0);
+  const dayBefore = (await todayRow()) ?? 0;
 
   await (await download(model.id, { Cookie: proCookie })).arrayBuffer();
   assert.equal(await countOf(model.id), 1);
+  assert.equal(await todayRow(), dayBefore + 1, "today's daily total goes up too");
 
   await (await download(model.id, { Cookie: proCookie, Range: "bytes=0-9" })).arrayBuffer();
   assert.equal(await countOf(model.id), 2, "the first piece of a resumed download is the download");
@@ -171,6 +184,7 @@ test("a download adds one to the count; resumed pieces, HEAD checks and refused 
   await download(model.id); // PRO model, no account: refused
   await download(model.id, { Cookie: proCookie, Range: "bytes=500-600" }); // 416
   assert.equal(await countOf(model.id), 2);
+  assert.equal(await todayRow(), dayBefore + 2, "and nothing extra for the refused ones");
 
   const after = await prisma.asset.findUnique({ where: { id: model.id } });
   assert.deepEqual(after.updated_at, before.updated_at, "counting a download is not an edit");
@@ -193,6 +207,40 @@ test("sorting by downloads covers the whole list, and equal counts keep a stable
   const asc = await get("asc", "limit=5000");
   assert.ok(asc.every((a, i) => i === 0 || a.download_count >= asc[i - 1].download_count));
   assert.equal(asc.at(-1).id, free.id);
+});
+
+test("missing_file=1 lists only models without a 3D file, together with the other filters", async () => {
+  const bare = await prisma.asset.create({
+    data: { name: "bare", cover: "x.jpg", resolution: "x", size: "x", sub_category_id: sub.id },
+  });
+  const empty = await makeAsset("empty path", "free", "");
+  const get = async (query) => (await (await fetch(`${base}/pages?limit=5000&sub_category_id=${sub.id}&${query}`)).json()).data.result;
+
+  const missing = await get("missing_file=1");
+  const ids = missing.map((a) => a.id);
+  assert.ok(ids.includes(bare.id) && ids.includes(empty.id), "no file row, and an empty path");
+  assert.ok(!ids.includes(free.id) && !ids.includes(pro.id), "models with a file are left out");
+  assert.equal((await get("missing_file=1&search=bare")).length, 1);
+  assert.ok((await get("missing_file=true")).length > ids.length, "any other value is ignored");
+});
+
+test("GET /stats is admin only", async () => {
+  assert.equal((await fetch(`${base}/stats`)).status, 401);
+  assert.equal((await fetch(`${base}/stats`, { headers: { Cookie: proCookie } })).status, 401, "a site login is not an admin");
+});
+
+test("GET /stats gives the counts and the per-day downloads to an admin", async () => {
+  const res = await fetch(`${base}/stats`, { headers: { Cookie: adminCookie } });
+  assert.equal(res.status, 200);
+  const d = (await res.json()).data;
+  assert.equal(d.total, await prisma.asset.count());
+  assert.equal(d.pro + d.free <= d.total, true);
+  assert.ok(d.missingFile >= 2 && d.addedThisWeek >= 2, "this file's throwaway models are counted");
+  const sum = await prisma.asset.aggregate({ _sum: { download_count: true } });
+  assert.equal(d.downloads, sum._sum.download_count ?? 0);
+  const today = new Date().toISOString().slice(0, 10);
+  assert.equal(d.downloadsByDay.at(-1).day, today);
+  assert.equal(d.downloadsByDay.at(-1).count, await todayRow());
 });
 
 // ---- image updates: what the admin's Save sends for a replaced cover or gallery photo ----

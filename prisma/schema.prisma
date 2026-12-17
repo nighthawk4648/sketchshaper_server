@@ -478,3 +478,9 @@ model ImageSearchUse {
 
   @@index([site_user_id, created_at])
 }
+
+// Daily total of asset downloads, UTC days; started 2026-12-17 so there is no history before that
+model DownloadDay {
+  day   DateTime @id @db.Date
+  count Int      @default(0)
+}
