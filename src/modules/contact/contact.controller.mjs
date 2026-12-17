@@ -178,6 +178,7 @@ class ContactController {
       limit,
       status,
       service_type,
+      search: typeof req.query.search === "string" ? req.query.search : "",
     });
     res
       .status(200)

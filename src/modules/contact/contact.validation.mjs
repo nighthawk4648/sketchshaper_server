@@ -1,3 +1,5 @@
+import { escapeLike } from "../../utils/likeEscape.mjs";
+
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PHONE_PATTERN = /^[+\d\s().-]{6,30}$/;
 export const VALID_STATUSES = ["NEW", "READ", "ARCHIVED"];
@@ -41,11 +43,18 @@ export const normalizeReferenceUrl = (rawUrl) => {
   }
 };
 
+const SEARCH_FIELDS = ["name", "email", "message", "service_scope", "custom_scope"];
+
 /**
  * Builds the Prisma `where` clause for the admin list.
  * service_type: undefined => no filter, null => messages with no service type.
+ * search: text anywhere in the name, email, message or scopes (% and _ match themselves).
  */
-export const buildContactWhere = ({ status, service_type } = {}) => ({
-  ...(status && { status }),
-  ...(service_type !== undefined && { service_type }),
-});
+export const buildContactWhere = ({ status, service_type, search } = {}) => {
+  const q = typeof search === "string" ? escapeLike(search.trim().slice(0, 100)) : "";
+  return {
+    ...(status && { status }),
+    ...(service_type !== undefined && { service_type }),
+    ...(q && { OR: SEARCH_FIELDS.map((field) => ({ [field]: { contains: q } })) }),
+  };
+};

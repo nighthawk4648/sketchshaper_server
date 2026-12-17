@@ -2,8 +2,11 @@ import { prisma } from "../../db/prisma.mjs";
 import { AuthError } from "../auth/auth.service.mjs";
 import { AD_FREE_TIERS, POLAR_LIVE_STATUSES, POLAR_PRO_PLANS, accessOf, polarSummary } from "../pro/pro.service.mjs";
 import { isCurrency, toMinorUnits } from "../../utils/money.mjs";
+import { countsByDay, fillDownloadDays } from "../asset/downloadDays.mjs";
+import { escapeLike } from "../../utils/likeEscape.mjs";
 
 const ACCESS = ["normal", "pro", "blocked"];
+const DAY_MS = 86400_000;
 const NOTE_MAX = 255;
 const TIER_MAX = 100;
 
@@ -41,6 +44,42 @@ const FILTERS = {
   emails: () => ({ marketing_opt_in: true }),
 };
 
+// The members page: tab (access), Source picker and Emails picker. Blocked is its own tab, so Free leaves it out.
+export const accessWhere = (access, now) => {
+  switch (access) {
+    case "pro":
+      return proWhere(now);
+    case "adfree":
+      return adFreeWhere(now);
+    case "free":
+      return { AND: [{ NOT: payingWhere(now) }, { access: { not: "blocked" } }] };
+    case "blocked":
+      return { access: "blocked" };
+    default:
+      return {};
+  }
+};
+
+// On PRO and Ad-free, Source is where the access comes from (same precedence as accessOf); on other tabs it is
+// whether the member has that connection at all, which still finds lapsed patrons and ended Polar plans.
+export const sourceWhere = (access, source, now) => {
+  if (!["patreon", "polar", "manual"].includes(source)) return {};
+  if (access === "pro") {
+    const manualPro = { AND: [manualActive(now), notAdFreeTier("access_tier")] };
+    const patronPro = { patreon_link: { is: { is_active_patron: true, ...notAdFreeTier("membership_tier") } } };
+    if (source === "manual") return manualPro;
+    return { AND: [{ NOT: manualPro }, source === "patreon" ? patronPro : { NOT: patronPro }] };
+  }
+  if (access === "adfree") {
+    const activePatron = { patreon_link: { is: { is_active_patron: true } } };
+    if (source === "manual") return manualActive(now);
+    return { AND: [{ NOT: manualActive(now) }, source === "patreon" ? activePatron : { NOT: activePatron }] };
+  }
+  return FILTERS[source](now);
+};
+
+export const emailsWhere = (emails) => (emails === "yes" ? { marketing_opt_in: true } : emails === "no" ? { marketing_opt_in: false } : {});
+
 // What the admin panel sees about one account. Never includes passwords or Patreon tokens.
 function memberShape(user, now = new Date()) {
   const link = user.patreon_link;
@@ -76,11 +115,16 @@ function memberShape(user, now = new Date()) {
   };
 }
 
-export async function listMembers({ page = 1, limit = 20, search = "", filter = "all" } = {}) {
+export async function listMembers({ page = 1, limit = 20, search = "", filter = "all", access, source, emails } = {}) {
   const now = new Date();
-  const q = String(search || "").trim();
+  const q = escapeLike(String(search || "").trim());
+  const searchWhere = q ? [{ OR: [{ name: { contains: q } }, { email: { contains: q } }] }] : [];
+  // `access` switches to the people-page filters; without it the old single `filter` works as before
   const where = {
-    AND: [(FILTERS[filter] || FILTERS.all)(now), ...(q ? [{ OR: [{ name: { contains: q } }, { email: { contains: q } }] }] : [])],
+    AND: [
+      ...(access ? [accessWhere(access, now), sourceWhere(access, source, now), emailsWhere(emails)] : [(FILTERS[filter] || FILTERS.all)(now)]),
+      ...searchWhere,
+    ],
   };
 
   const take = Math.min(Math.max(parseInt(limit) || 20, 1), 10000); // 10000 = the admin's "View All"
@@ -211,7 +255,10 @@ export async function deletePayment(id, paymentId) {
 export async function memberStats() {
   const now = new Date();
   const activeLink = { is_active_patron: true };
-  const [accounts, confirmed, pro, adFree, manual, blocked, google, email, connected, active, pledge, tiers] = await Promise.all([
+  const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
+  const windowStart = new Date(Date.parse(now.toISOString().slice(0, 10)) - 29 * DAY_MS);
+  const proFrom = (source) => prisma.siteUser.count({ where: { AND: [accessWhere("pro", now), sourceWhere("pro", source, now)] } });
+  const [accounts, confirmed, pro, adFree, manual, blocked, google, email, connected, active, pledge, tiers, addedThisWeek, emails, signups, proManual, proPatreon, proPolar] = await Promise.all([
     prisma.siteUser.count(),
     prisma.siteUser.count({ where: { email_verified_at: { not: null } } }),
     prisma.siteUser.count({ where: proWhere(now) }),
@@ -229,6 +276,12 @@ export async function memberStats() {
       _count: { _all: true },
       _sum: { pledge_amount_cents: true },
     }),
+    prisma.siteUser.count({ where: { created_at: { gte: weekAgo } } }),
+    prisma.siteUser.count({ where: emailsWhere("yes") }),
+    countsByDay("SiteUser", windowStart),
+    proFrom("manual"),
+    proFrom("patreon"),
+    proFrom("polar"),
   ]);
   return {
     accounts: { total: accounts, confirmed, pro, adFree, free: accounts - pro - adFree, manualPro: manual, blocked },
@@ -240,6 +293,17 @@ export async function memberStats() {
       tiers: tiers
         .map((t) => ({ name: t.membership_tier, count: t._count._all, pledgeCents: t._sum.pledge_amount_cents || 0 }))
         .sort((a, b) => b.count - a.count),
+    },
+    people: {
+      total: accounts,
+      addedThisWeek,
+      signupsByDay: fillDownloadDays(signups, now, 30, { clipToFirst: false }),
+      pro,
+      adFree,
+      free: accounts - pro - adFree - blocked,
+      blocked,
+      proBySource: { manual: proManual, patreon: proPatreon, polar: proPolar },
+      emails,
     },
   };
 }

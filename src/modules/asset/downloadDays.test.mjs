@@ -30,3 +30,18 @@ test("days are YYYY-MM-DD strings in order, also across a year end", () => {
   const out = fillDownloadDays([row("2026-12-29", 1)], new Date("2027-01-02T00:00:00Z"));
   assert.deepEqual(out.map((d) => d.day), ["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
 });
+
+test("clipToFirst false fills every day, even before the first row", () => {
+  const out = fillDownloadDays([row("2026-12-10", 2)], today, 30, { clipToFirst: false });
+  assert.equal(out.length, 30);
+  assert.equal(out[0].day, "2026-11-18");
+  assert.equal(out.find((d) => d.day === "2026-12-10").count, 2);
+  assert.equal(out.filter((d) => d.count === 0).length, 29);
+});
+
+test("no rows and clipToFirst false gives 30 zero days", () => {
+  const out = fillDownloadDays([], today, 30, { clipToFirst: false });
+  assert.equal(out.length, 30);
+  assert.ok(out.every((d) => d.count === 0));
+  assert.equal(out.at(-1).day, "2026-12-17");
+});

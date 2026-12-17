@@ -125,6 +125,15 @@ describe("Contact Module & Upload Security Tests", () => {
     });
   });
 
+  describe("buildContactWhere search", () => {
+    it("adds a search over name, email, message and scopes", () => {
+      const { OR } = buildContactWhere({ search: " chair " });
+      assert.equal(OR.length, 5);
+      assert.ok(OR.every((clause) => Object.values(clause)[0].contains === "chair"));
+      assert.deepEqual(buildContactWhere({ search: "   " }), {});
+    });
+  });
+
   describe("toOptionalString & service types", () => {
     it("returns null for empty or non-string input and trims/limits strings", () => {
       assert.equal(toOptionalString(""), null);

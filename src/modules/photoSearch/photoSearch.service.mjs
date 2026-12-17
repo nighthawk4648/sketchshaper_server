@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { prisma } from "../../db/prisma.mjs";
 import { AuthError } from "../auth/auth.service.mjs";
+import { countsByDay, fillDownloadDays } from "../asset/downloadDays.mjs";
 
 const KEEP_DAYS = 30;
 const THUMB_SIZE = 200;
@@ -23,8 +24,11 @@ export async function recordPhotoSearch({ buffer, area, ...facts }) {
 }
 
 // Newest first; never selects the pictures
-export async function listPhotoSearches({ page = 1, limit = 20, guess = "" } = {}) {
-  const where = guess ? { guess: String(guess) } : {};
+const OUTCOMES = ["results", "not_in_catalog", "no_match"];
+
+export async function listPhotoSearches({ page = 1, limit = 20, guess = "", outcome = "" } = {}) {
+  // The same 30-day window as the stats
+  const where = { created_at: { gte: purgeBefore() }, ...(guess && { guess: String(guess) }), ...(OUTCOMES.includes(outcome) && { outcome }) };
   const take = Math.min(Math.max(parseInt(limit) || 20, 1), 100);
   const safePage = Math.max(parseInt(page) || 1, 1);
   const [result, total] = await Promise.all([
@@ -41,15 +45,24 @@ export async function listPhotoSearches({ page = 1, limit = 20, guess = "" } = {
 }
 
 export async function photoSearchStats() {
-  const where = { created_at: { gte: purgeBefore() } };
-  const [guesses, outcomes] = await Promise.all([
+  const since = purgeBefore();
+  const where = { created_at: { gte: since } };
+  const [guesses, outcomes, offTopic, missing, perDay] = await Promise.all([
     prisma.photoSearch.groupBy({ by: ["guess", "guess_kind"], where, _count: { _all: true }, orderBy: { _count: { guess: "desc" } } }),
     prisma.photoSearch.groupBy({ by: ["outcome"], where, _count: { _all: true } }),
+    // A guess that was unsure still searched and may have shown results, so only "off" without results counts
+    prisma.photoSearch.count({ where: { ...where, guess_kind: "off", outcome: { not: "results" } } }),
+    prisma.photoSearch.groupBy({ by: ["guess"], where: { ...where, outcome: "not_in_catalog" }, _count: { _all: true }, orderBy: { _count: { guess: "desc" } } }),
+    countsByDay("PhotoSearch", since),
   ]);
   return {
     guesses: guesses.map((g) => ({ guess: g.guess, guess_kind: g.guess_kind, count: g._count._all })),
     outcomes: outcomes.map((o) => ({ outcome: o.outcome, count: o._count._all })),
     days: KEEP_DAYS,
+    total: outcomes.reduce((sum, o) => sum + o._count._all, 0),
+    offTopic,
+    notInCatalog: missing.map((g) => ({ guess: g.guess, count: g._count._all })),
+    byDay: fillDownloadDays(perDay, new Date(), KEEP_DAYS, { clipToFirst: false }),
   };
 }
 

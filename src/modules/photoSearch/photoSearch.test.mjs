@@ -89,3 +89,37 @@ test("the thumb route sends the webp privately, and a missing or invalid id is a
   for (const bad of ["0", "abc", "99999999"]) assert.equal((await fetch(`${base}/${bad}/thumb`, { headers: { Cookie: cookie } })).status, 404);
   console.error = realError;
 });
+
+const GUESS2 = `${GUESS}-b`;
+
+test("outcome filter and stats agree", async () => {
+  const get = async (path) => (await (await fetch(`${base}${path}`, { headers: { Cookie: cookie } })).json()).data;
+  const before = await get("/stats");
+  try {
+    const row = (outcome, guess_kind, created_at = new Date()) =>
+      prisma.photoSearch.create({ data: { ...facts, guess: GUESS2, guess_kind, outcome, area: false, thumb: Buffer.from("x"), created_at } });
+    await row("not_in_catalog", "missing");
+    await row("not_in_catalog", "missing");
+    await row("no_match", "off");
+    await row("results", "off");
+    await row("results", "match");
+    await row("not_in_catalog", "missing", new Date(Date.now() - 31 * 86400_000)); // past the 30 days
+
+    const stats = await get("/stats");
+    const count = (s, outcome) => s.outcomes.find((o) => o.outcome === outcome)?.count ?? 0;
+    const list = await get("?outcome=not_in_catalog&limit=1");
+    assert.equal(list.pagination.total, count(stats, "not_in_catalog"));
+    assert.equal(list.pagination.total, stats.notInCatalog.reduce((sum, g) => sum + g.count, 0));
+    assert.equal(stats.notInCatalog.find((g) => g.guess === GUESS2).count, 2, "the old row is not counted");
+    assert.equal((await get(`?outcome=not_in_catalog&guess=${GUESS2}`)).pagination.total, 2, "nor listed");
+    assert.equal((await get(`?guess=${GUESS2}`)).pagination.total, 5);
+    assert.equal((await get("?outcome=bogus&limit=1")).pagination.total, (await get("?limit=1")).pagination.total, "an unknown outcome is ignored");
+    assert.ok(stats.notInCatalog.every((g, i, all) => !i || all[i - 1].count >= g.count), "biggest first");
+    assert.equal(stats.offTopic - before.offTopic, 1, "off + no_match counts, off + results does not");
+    assert.equal(stats.byDay.length, 30);
+    assert.equal(stats.total, stats.outcomes.reduce((sum, o) => sum + o.count, 0));
+    assert.equal(stats.total - before.total, 5);
+  } finally {
+    await prisma.photoSearch.deleteMany({ where: { guess: GUESS2 } }); // the file-wide cleanup only knows GUESS
+  }
+});

@@ -6,6 +6,7 @@ import membersRouter from "../../routes/api/members.route.mjs";
 import globalErrorHandler from "../../middlewares/errors/globalErrorHandler.mjs";
 import { createSession, ADMIN_COOKIE } from "../../utils/session.mjs";
 import { accessOf, isPro, proStatus } from "../pro/pro.service.mjs";
+import { countsByDay } from "../asset/downloadDays.mjs";
 
 // Uses the local dev database: throwaway accounts tagged with this run's stamp, removed at the end
 const stamp = Date.now();
@@ -319,4 +320,112 @@ test("payments: an account with payments cannot be deleted, so money records nev
   assert.ok((await prisma.manualPayment.count({ where: { site_user_id: plain.id } })) > 0);
   await assert.rejects(prisma.siteUser.delete({ where: { id: plain.id } }));
   assert.ok(await prisma.siteUser.findUnique({ where: { id: plain.id } }), "account still there");
+});
+
+// ----- People page filters: access tabs, source and emails pickers -----
+// These accounts are made on first use so the tests above keep seeing only their own three.
+
+let extras;
+const extraMembers = async () => {
+  extras ??= (async () => {
+    const link = (n, extra) => ({
+      create: {
+        patreon_id: `mb-${stamp}-${n}`,
+        access_token_enc: "unused",
+        refresh_token_enc: "unused",
+        token_expires_at: new Date(Date.now() + DAY),
+        last_verified_at: new Date(),
+        ...extra,
+      },
+    });
+    const make = (n, data) => prisma.siteUser.create({ data: { email: mail(n), ...data } });
+    return {
+      manualPatron: await make("manual-patron", { access: "pro", patreon_link: link("mp", { is_active_patron: true, membership_tier: TIER }) }),
+      lapsed: await make("lapsed", { patreon_link: link("lapsed", { is_active_patron: false, membership_tier: TIER }) }),
+      adFreeHand: await make("adfree-hand", { access: "pro", access_tier: "Early Access" }),
+      blockedOne: await make("blocked", { access: "blocked" }),
+    };
+  })();
+  return extras;
+};
+
+test("access tabs: free leaves out blocked, blocked lists only blocked", async () => {
+  const { blockedOne, lapsed } = await extraMembers();
+  const free = emailsOf(await list("access=free"));
+  assert.ok(!free.includes(blockedOne.email));
+  assert.ok(free.includes(lapsed.email));
+  assert.deepEqual(emailsOf(await list("access=blocked")), [blockedOne.email]);
+});
+
+test("source on PRO follows where access comes from", async () => {
+  const { manualPatron } = await extraMembers();
+  const manual = emailsOf(await list("access=pro&source=manual"));
+  assert.ok(manual.includes(manualPatron.email));
+  assert.ok(!manual.includes(patron.email));
+  const fromPatreon = emailsOf(await list("access=pro&source=patreon"));
+  assert.ok(fromPatreon.includes(patron.email));
+  assert.ok(!fromPatreon.includes(manualPatron.email), "PRO by hand counts once, under by hand");
+  assert.deepEqual(emailsOf(await list("access=pro&source=polar")), []);
+});
+
+test("source on Free means has the connection, so lapsed patrons are found", async () => {
+  const { lapsed } = await extraMembers();
+  assert.ok(emailsOf(await list("access=free&source=patreon")).includes(lapsed.email));
+});
+
+test("source on Ad-free: set by hand", async () => {
+  const { adFreeHand } = await extraMembers();
+  assert.deepEqual(emailsOf(await list("access=adfree&source=manual")), [adFreeHand.email]);
+  assert.deepEqual(emailsOf(await list("access=adfree&source=patreon")), []);
+});
+
+test("emails picker combines with the tab", async () => {
+  await prisma.siteUser.update({ where: { id: plain.id }, data: { marketing_opt_in: true } });
+  assert.deepEqual(emailsOf(await list("access=free&emails=yes")), [mail("plain")]);
+  assert.ok(!emailsOf(await list("access=free&emails=no")).includes(mail("plain")));
+  await prisma.siteUser.update({ where: { id: plain.id }, data: { marketing_opt_in: false } });
+});
+
+test("search treats % and _ as plain characters", async () => {
+  // Called directly: `list` adds the stamp search itself
+  const found = async (search) => emailsOf((await call(`?limit=100&search=${encodeURIComponent(search)}`)).body.data).filter((e) => e.startsWith(`mb-test-${stamp}-`));
+  assert.deepEqual(await found("%"), []);
+  assert.deepEqual(await found("mb_test"), []);
+});
+
+test("people numbers add up and match the lists", async () => {
+  await extraMembers();
+  const { people } = (await call("/stats")).body.data;
+  assert.equal(people.pro + people.adFree + people.free + people.blocked, people.total);
+  const { manual, patreon, polar } = people.proBySource;
+  assert.equal(manual + patreon + polar, people.pro);
+  // The whole table, not just this run's accounts, so the stamp search is not used. Other test files add accounts
+  // at the same time, so compare only when the numbers did not change while the lists were read.
+  const total = async (query) => (await call(`?${query}`)).body.data.pagination.total;
+  const sources = ["manual", "patreon", "polar"];
+  let snapshot;
+  for (let tries = 0; tries < 10; tries++) {
+    const before = (await call("/stats")).body.data.people;
+    const lists = { free: await total("access=free") };
+    for (const source of sources) lists[source] = await total(`access=pro&source=${source}`);
+    const after = (await call("/stats")).body.data.people;
+    if (JSON.stringify(before) === JSON.stringify(after)) {
+      snapshot = { people: after, lists };
+      break;
+    }
+  }
+  assert.ok(snapshot, "the members table kept changing");
+  for (const source of sources) assert.equal(snapshot.people.proBySource[source], snapshot.lists[source], source);
+  assert.equal(snapshot.people.free, snapshot.lists.free);
+  assert.equal(people.signupsByDay.length, 30);
+  assert.ok(people.signupsByDay.every((d) => typeof d.count === "number"));
+  assert.equal(people.signupsByDay.at(-1).day, new Date().toISOString().slice(0, 10));
+  assert.ok(people.addedThisWeek >= 5, "this run's accounts");
+});
+
+test("daily sign-up counts come back as plain numbers", async () => {
+  const rows = await countsByDay("SiteUser", new Date(Date.now() - 2 * DAY));
+  assert.ok(rows.length > 0);
+  assert.ok(rows.every((r) => r.day instanceof Date && typeof r.count === "number"));
+  await assert.rejects(countsByDay("User; DROP TABLE x", new Date()));
 });
