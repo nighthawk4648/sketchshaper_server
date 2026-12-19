@@ -17,6 +17,7 @@ import googleRouter from "./google.route.mjs";
 import polarRouter from "./polar.route.mjs";
 import membersRouter from "./members.route.mjs";
 import photoSearchRouter from "./photo-search.route.mjs";
+import siteStatsRouter from "./site-stats.route.mjs";
 import { requireAdminForWrites } from "../../middlewares/auth/requireAdminForWrites.mjs";
 
 import extensionDownloadRouter from "./extension-download.route.mjs";
@@ -54,6 +55,7 @@ indexRouter.use("/patreon", patreonRouter);
 indexRouter.use("/polar", polarRouter);
 indexRouter.use("/members", membersRouter);
 indexRouter.use("/photo-searches", photoSearchRouter);
+indexRouter.use("/site-stats", siteStatsRouter);
 
 indexRouter.use("/extension-downloads", extensionDownloadRouter);
 indexRouter.use("/extension", extensionRouter);

@@ -9,6 +9,8 @@ class MembersController {
 
   stats = catchError(async (req, res) => ok(res, "Member stats retrieved", await service.memberStats()));
 
+  publicStats = catchError(async (req, res) => ok(res, "Site stats retrieved", await service.publicStats()));
+
   get = catchError(async (req, res) => ok(res, "Member retrieved", await service.getMember(req.params.id)));
 
   payments = catchError(async (req, res) => ok(res, "Payments retrieved", await service.listPayments(req.params.id)));

@@ -30,6 +30,11 @@ const payingWhere = (now) => ({
   access: { not: "blocked" },
   OR: [manualActive(now), { patreon_link: { is: { is_active_patron: true } } }, polarLive()],
 });
+// Accounts paying today (a patron or a live Polar plan). PRO given by hand without a payment is left out.
+export const paidWhere = () => ({
+  access: { not: "blocked" },
+  OR: [{ patreon_link: { is: { is_active_patron: true } } }, polarLive()],
+});
 const adFreeWhere = (now) => ({ AND: [payingWhere(now), { NOT: proWhere(now) }] });
 
 const FILTERS = {
@@ -316,4 +321,14 @@ export async function memberStats() {
       emails,
     },
   };
+}
+
+// The homepage numbers: three plain integers, nothing about any person.
+export async function publicStats() {
+  const [members, paidMembers, downloads] = await Promise.all([
+    prisma.siteUser.count(),
+    prisma.siteUser.count({ where: paidWhere() }),
+    prisma.asset.aggregate({ _sum: { download_count: true } }),
+  ]);
+  return { members, paidMembers, modelDownloads: downloads._sum.download_count || 0 };
 }
