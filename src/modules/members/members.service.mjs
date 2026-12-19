@@ -30,10 +30,15 @@ const payingWhere = (now) => ({
   access: { not: "blocked" },
   OR: [manualActive(now), { patreon_link: { is: { is_active_patron: true } } }, polarLive()],
 });
-// Accounts paying today (a patron or a live Polar plan). PRO given by hand without a payment is left out.
-export const paidWhere = () => ({
-  access: { not: "blocked" },
-  OR: [{ patreon_link: { is: { is_active_patron: true } } }, polarLive()],
+// The homepage starts from totals the owner gave for 2022 up to this day (START_NUMBERS in the website); only newer ones are added
+export const NUMBERS_SINCE = new Date("2026-12-19T00:00:00Z");
+// First paid on Polar since then, even if they cancelled later. Patreon is closed to new buyers, so a patron here is not new.
+const UNPAID_STATUSES = ["incomplete", "incomplete_expired", "trialing"];
+export const newPaidWhere = () => ({
+  polar_subscriptions: {
+    some: { created_at: { gte: NUMBERS_SINCE }, status: { notIn: UNPAID_STATUSES } },
+    none: { created_at: { lt: NUMBERS_SINCE } },
+  },
 });
 const adFreeWhere = (now) => ({ AND: [payingWhere(now), { NOT: proWhere(now) }] });
 
@@ -325,10 +330,10 @@ export async function memberStats() {
 
 // The homepage numbers: three plain integers, nothing about any person.
 export async function publicStats() {
-  const [members, paidMembers, downloads] = await Promise.all([
-    prisma.siteUser.count(),
-    prisma.siteUser.count({ where: paidWhere() }),
+  const [newMembers, newPaidMembers, downloads] = await Promise.all([
+    prisma.siteUser.count({ where: { created_at: { gte: NUMBERS_SINCE } } }),
+    prisma.siteUser.count({ where: newPaidWhere() }),
     prisma.asset.aggregate({ _sum: { download_count: true } }),
   ]);
-  return { members, paidMembers, modelDownloads: downloads._sum.download_count || 0 };
+  return { newMembers, newPaidMembers, modelDownloads: downloads._sum.download_count || 0 };
 }

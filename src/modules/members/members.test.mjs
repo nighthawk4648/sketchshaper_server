@@ -4,7 +4,7 @@ import express from "express";
 import { prisma } from "../../db/prisma.mjs";
 import membersRouter from "../../routes/api/members.route.mjs";
 import siteStatsRouter from "../../routes/api/site-stats.route.mjs";
-import { paidWhere } from "./members.service.mjs";
+import { NUMBERS_SINCE, newPaidWhere } from "./members.service.mjs";
 import globalErrorHandler from "../../middlewares/errors/globalErrorHandler.mjs";
 import { createSession, ADMIN_COOKIE } from "../../utils/session.mjs";
 import { accessOf, isPro, proStatus } from "../pro/pro.service.mjs";
@@ -438,30 +438,29 @@ test("site stats are public and give only three whole numbers", async () => {
   const res = await fetch(`${base.replace("/members", "/site-stats")}`); // no cookie
   assert.equal(res.status, 200);
   const { data } = await res.json();
-  assert.deepEqual(Object.keys(data).sort(), ["members", "modelDownloads", "paidMembers"]);
+  assert.deepEqual(Object.keys(data).sort(), ["modelDownloads", "newMembers", "newPaidMembers"]);
   assert.ok(Object.values(data).every((n) => Number.isInteger(n) && n >= 0));
 });
 
 // Other test files add accounts at the same time, so before/after totals would be unreliable:
 // the paid filter (the one the endpoint counts with) is checked on this run's own accounts only.
-test("paid members: active patron or live Polar plan, once each; hand-set PRO, ended plans and blocked do not count", async () => {
-  const sub = (n, status, plan = "pro") => ({
-    create: { polar_subscription_id: `mb-${stamp}-${n}`, polar_customer_id: "unused", plan, period: "monthly", status, last_event_at: new Date() },
+test("new paid members: first Polar payment since the start day, once each, kept after cancelling", async () => {
+  const before = new Date(NUMBERS_SINCE.getTime() - DAY);
+  const sub = (n, status, created_at = NUMBERS_SINCE) => ({
+    polar_subscription_id: `mb-${stamp}-${n}`, polar_customer_id: "unused", plan: "pro", period: "monthly", status, last_event_at: created_at, created_at,
   });
-  const patronLink = (n, active) => ({
-    create: { patreon_id: `mb-${stamp}-paid-${n}`, access_token_enc: "unused", refresh_token_enc: "unused", token_expires_at: new Date(Date.now() + DAY), is_active_patron: active, last_verified_at: new Date() },
-  });
-  const make = (n, data) => prisma.siteUser.create({ data: { email: mail(`paid-${n}`), ...data } });
-  await make("patron", { patreon_link: patronLink("a", true) });
-  await make("polar", { polar_subscriptions: sub("p1", "active", "early_access") });
-  await make("both", { patreon_link: patronLink("b", true), polar_subscriptions: sub("p2", "trialing") });
-  await make("hand", { access: "pro" });
-  await make("ended", { polar_subscriptions: sub("p3", "canceled") });
-  await make("lapsed", { patreon_link: patronLink("c", false) });
-  await make("blocked", { access: "blocked", patreon_link: patronLink("d", true) });
+  const make = (n, subs, data) => prisma.siteUser.create({ data: { email: mail(`paid-${n}`), polar_subscriptions: { create: subs }, ...data } });
+  await make("new", [sub("p1", "active")]);
+  await make("twice", [sub("p2", "canceled"), sub("p3", "active")]);
+  await make("cancelled", [sub("p4", "canceled")]);
+  await make("old", [sub("p5", "active", before)]);
+  await make("returning", [sub("p6", "canceled", before), sub("p7", "active")]);
+  await make("unfinished", [sub("p8", "incomplete")]);
+  await make("trial", [sub("p9", "trialing")]);
+  await make("hand", [], { access: "pro" });
   const paid = await prisma.siteUser.findMany({
-    where: { AND: [paidWhere(), { email: { startsWith: `mb-test-${stamp}-paid-` } }] },
+    where: { AND: [newPaidWhere(), { email: { startsWith: `mb-test-${stamp}-paid-` } }] },
     select: { email: true },
   });
-  assert.deepEqual(paid.map((u) => u.email).sort(), [mail("paid-both"), mail("paid-patron"), mail("paid-polar")]);
+  assert.deepEqual(paid.map((u) => u.email).sort(), [mail("paid-cancelled"), mail("paid-new"), mail("paid-twice")]);
 });
