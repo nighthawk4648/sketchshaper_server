@@ -145,6 +145,16 @@ export async function listMembers({ page = 1, limit = 20, search = "", filter = 
   };
 }
 
+// Members by lower-case email, for pages that only know an address (the contact messages)
+export async function membersByEmail(emails) {
+  if (!emails.length) return new Map();
+  const users = await prisma.siteUser.findMany({
+    where: { email: { in: [...new Set(emails)] } },
+    include: { patreon_link: true, polar_subscriptions: true },
+  });
+  return new Map(users.map((u) => [u.email.toLowerCase(), memberShape(u)]));
+}
+
 async function findMember(id) {
   const user = await prisma.siteUser.findUnique({ where: { id: parseInt(id) || 0 }, include: { patreon_link: true, polar_subscriptions: true } });
   if (!user) throw new AuthError("Member not found", 404);

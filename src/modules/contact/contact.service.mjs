@@ -1,4 +1,5 @@
 import { prisma } from "../../db/prisma.mjs";
+import { membersByEmail } from "../members/members.service.mjs";
 import { buildContactWhere } from "./contact.validation.mjs";
 
 class ContactService {
@@ -25,8 +26,11 @@ class ContactService {
     const counts = { NEW: 0, READ: 0, ARCHIVED: 0 };
     for (const g of grouped) if (g.status in counts) counts[g.status] = g._count._all;
 
+    // The form accepts any address, so this says the email has an account, not who wrote the message
+    const members = await membersByEmail(result.map((m) => m.email));
+
     return {
-      result,
+      result: result.map((m) => ({ ...m, member: members.get(m.email.toLowerCase()) ?? null })),
       counts: { ...counts, all: counts.NEW + counts.READ + counts.ARCHIVED },
       pagination: {
         total,

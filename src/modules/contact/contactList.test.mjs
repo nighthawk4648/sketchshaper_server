@@ -11,6 +11,7 @@ await make(`50%_off-${stamp}`, "NEW");
 
 test.after(async () => {
   await prisma.contactMessage.deleteMany({ where: { email: `lt-${stamp}@example.test` } });
+  await prisma.siteUser.deleteMany({ where: { email: `lt-${stamp}@example.test` } });
   await prisma.$disconnect();
 });
 
@@ -36,4 +37,15 @@ test("% and _ in a search are plain characters", async () => {
   assert.equal((await find({ search: `50%_off-${stamp}` })).pagination.total, 1);
   assert.equal((await find({ search: "5%off" })).pagination.total, 0);
   assert.equal((await find({ search: `50x_off-${stamp}` })).pagination.total, 0);
+});
+
+test("a message carries the member when its email has an account", async () => {
+  const before = await find({ search: `one ct-${stamp}` });
+  assert.equal(before.result[0].member, null);
+  const user = await prisma.siteUser.create({ data: { name: "List test", email: `lt-${stamp}@example.test`, access: "pro" } });
+  await prisma.contactMessage.update({ where: { id: rows[0].id }, data: { email: `LT-${stamp}@Example.test` } });
+  const { member } = (await find({ search: `one ct-${stamp}` })).result[0];
+  assert.equal(member.id, user.id);
+  assert.equal(member.proSource, "manual");
+  assert.ok(!JSON.stringify(member).includes("password"));
 });
