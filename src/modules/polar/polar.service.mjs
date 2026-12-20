@@ -65,6 +65,12 @@ async function productFor(plan, period) {
   return id;
 }
 
+// Is the sale on right now? The website shows the lower prices only when this says so, so both always agree.
+export function offerActive(now = Date.now()) {
+  const { monthly, yearly, from, until } = config.polar_offer;
+  return Boolean(monthly && yearly) && now >= Date.parse(from) && now < Date.parse(until);
+}
+
 // The address of Polar's payment page for this plan. Someone who already has a live plan is sent to billing
 // instead, so they are not charged twice.
 export async function startCheckout(user, plan, period) {
@@ -76,6 +82,7 @@ export async function startCheckout(user, plan, period) {
     products: [await productFor(plan, period)],
     external_customer_id: String(user.id),
     customer_email: user.email,
+    ...(offerActive() && { discount_id: config.polar_offer[period] }),
     success_url: `${siteUrl()}/pricing?checkout=success`,
     return_url: `${siteUrl()}/pricing`,
   });

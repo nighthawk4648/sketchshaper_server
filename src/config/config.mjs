@@ -26,6 +26,10 @@ const {
   POLAR_ACCESS_TOKEN,
   POLAR_WEBHOOK_SECRET,
   POLAR_API_URL,
+  POLAR_OFFER_MONTHLY_ID,
+  POLAR_OFFER_YEARLY_ID,
+  POLAR_OFFER_FROM,
+  POLAR_OFFER_UNTIL,
   MEILI_HOST,
   MEILI_API_KEY,
   IMAGE_EMBEDDER_URL,
@@ -61,6 +65,8 @@ export const config = {
   polar_webhook_secret: POLAR_WEBHOOK_SECRET,
   // Production by default; local and test settings point at https://sandbox-api.polar.sh/v1 or a fake
   polar_api_url: (POLAR_API_URL || "https://api.polar.sh/v1").replace(/\/+$/, ""),
+  // A sale on every plan: Polar's discount ids and the dates it runs, like 2026-12-29T00:00:00Z. Anything missing = no sale
+  polar_offer: { monthly: POLAR_OFFER_MONTHLY_ID, yearly: POLAR_OFFER_YEARLY_ID, from: POLAR_OFFER_FROM, until: POLAR_OFFER_UNTIL },
   // The self-hosted Meilisearch for the catalog search; tests point the host at a dead port to test the database fallback
   meili_host: (MEILI_HOST || "http://127.0.0.1:7700").replace(/\/+$/, ""),
   meili_api_key: MEILI_API_KEY || undefined,

@@ -15,6 +15,7 @@ Object.assign(process.env, {
   FRONTEND_URL: "http://site.test",
 });
 const { prisma } = await import("../../db/prisma.mjs");
+const { config } = await import("../../config/config.mjs");
 const { default: polarRouter } = await import("../../routes/api/polar.route.mjs");
 const { default: authRouter } = await import("../../routes/api/auth.route.mjs");
 const { default: globalErrorHandler } = await import("../../middlewares/errors/globalErrorHandler.mjs");
@@ -288,6 +289,34 @@ test("checkout asks Polar for the right product and ties the payment to this acc
   assert.equal(sent.customer_email, user.email);
   assert.equal(sent.success_url, "http://site.test/pricing?checkout=success");
   assert.ok(fake.calls.auth.every((a) => a === "Bearer test-token"));
+});
+
+test("a sale gives the half-price discount only between its dates, and the website hears the same answer", async () => {
+  const { cookie } = await member();
+  const day = 86_400_000;
+  const iso = (ms) => new Date(Date.now() + ms).toISOString();
+  const before = config.polar_offer;
+  const sale = async (offer) => {
+    config.polar_offer = offer;
+    const { active } = (await (await fetch(`${base}/polar/offer`)).json()).data;
+    const discounts = [];
+    for (const period of ["monthly", "yearly"]) {
+      assert.equal((await post("checkout", cookie, { plan: "pro", period })).status, 200);
+      discounts.push(fake.calls.checkouts.at(-1).discount_id);
+    }
+    return [active, ...discounts];
+  };
+  const ids = { monthly: "disc-m", yearly: "disc-y" };
+  try {
+    assert.deepEqual(await sale({ ...ids, from: iso(-day), until: iso(day) }), [true, "disc-m", "disc-y"]);
+    assert.deepEqual(await sale({ ...ids, from: iso(day), until: iso(2 * day) }), [false, undefined, undefined], "not started");
+    assert.deepEqual(await sale({ ...ids, from: iso(-2 * day), until: iso(-day) }), [false, undefined, undefined], "over");
+    assert.deepEqual(await sale({ ...ids, from: iso(-day) }), [false, undefined, undefined], "no end date");
+    assert.deepEqual(await sale({ monthly: "disc-m", from: iso(-day), until: iso(day) }), [false, undefined, undefined], "half set up");
+    assert.deepEqual(await sale({}), [false, undefined, undefined]);
+  } finally {
+    config.polar_offer = before;
+  }
 });
 
 test("a plan Polar does not sell, or Polar being down, gives a clear error", async () => {

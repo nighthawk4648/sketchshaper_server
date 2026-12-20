@@ -14,6 +14,8 @@ async function signedInUser(req) {
 }
 
 class PolarController {
+  offer = (req, res) => res.status(200).json(responseHandler(200, "OK", { active: service.offerActive() }));
+
   checkout = catchError(async (req, res) => {
     const url = await service.startCheckout(await signedInUser(req), req.body?.plan, req.body?.period);
     res.status(200).json(responseHandler(200, "OK", { url }));
