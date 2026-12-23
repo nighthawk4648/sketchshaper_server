@@ -161,7 +161,7 @@ test("the website gets the highest plan and its name, whichever source it comes 
   const sponsor = await member();
   await deliver(event("subscription.created", { id: subId(), userId: sponsor.user.id, plan: "sponsor" }));
   const s = await me(sponsor.cookie);
-  assert.deepEqual([s.plan, s.membershipTier], ["sponsor", "Sponsor"]);
+  assert.deepEqual([s.plan, s.membershipTier], ["sponsor", "Studio"]);
 
   // Set by hand as Early Access, paying PRO on Polar: PRO wins and is named after the Polar plan
   const mixed = await member({ access: "pro", access_tier: "Early Access" });

@@ -65,6 +65,19 @@ model SiteUser {
   extension_logins  ExtensionLogin[]
   polar_subscriptions PolarSubscription[]
   image_search_uses ImageSearchUse[]
+  team_members      TeamMember[]
+}
+
+// An email a Studio owner listed as a teammate. Access is worked out from this on each request.
+model TeamMember {
+  id       Int      @id @default(autoincrement())
+  owner_id Int
+  owner    SiteUser @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  email    String   @db.VarChar(254)
+  added_at DateTime @default(now())
+
+  @@unique([owner_id, email])
+  @@index([email])
 }
 
 // A paid membership bought through Polar, kept up to date by Polar's webhooks. Restrict: an account that

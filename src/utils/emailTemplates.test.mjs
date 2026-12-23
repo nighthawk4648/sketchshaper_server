@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { verifyEmail, welcomeEmail } from "./emailTemplates.mjs";
+import { teamAdded, teamRemoved, verifyEmail, welcomeEmail } from "./emailTemplates.mjs";
 
 test("verification email: subject, link, 10 minute lifetime in html and text", () => {
   const m = verifyEmail("tok-123");
@@ -35,4 +35,31 @@ test("welcome email: first name only, escaped, with the three linked sections, t
 test("welcome email without a name uses the generic heading", () => {
   assert.match(welcomeEmail(null).html, /Welcome to Sketch shaper!/);
   assert.match(welcomeEmail("   ").html, /Welcome to Sketch shaper!/);
+});
+
+test("team added email: who added them, the right button, name escaped, short and never in the subject", () => {
+  const m = teamAdded({ ownerName: "  Alex \n  Smith ", hasAccount: true });
+  assert.equal(m.subject, "You've been added to a Sketch shaper Studio team");
+  assert.match(m.text, /Alex Smith added you to their Sketch shaper Studio team\./);
+  assert.match(m.text, /PRO models on the website and in SketchUp, at no cost to you/);
+  assert.match(m.text, /use this email address/);
+  assert.match(m.text, /Sign in: https?:\/\/\S+\/login\?team=1\n/);
+  assert.match(m.text, /you can ignore this email/);
+  assert.doesNotMatch(m.text, /signup/);
+
+  const fresh = teamAdded({ ownerName: null, hasAccount: false });
+  assert.match(fresh.text, /A Sketch shaper member added you/);
+  assert.match(fresh.text, /Create your free account: https?:\/\/\S+\/signup\?team=1\n/);
+
+  const evil = teamAdded({ ownerName: `<script>${"x".repeat(100)}`, hasAccount: false });
+  assert.doesNotMatch(evil.html, /<script>/);
+  assert.match(evil.html, /&lt;script&gt;x{52} added you/);
+  assert.doesNotMatch(evil.subject, /script|xxx/);
+});
+
+test("team removed email: the account stays, with a link to the plans", () => {
+  const m = teamRemoved();
+  assert.equal(m.subject, "You're no longer in a Sketch shaper Studio team");
+  assert.match(m.text, /Your account stays/);
+  assert.match(m.text, /See the plans: https?:\/\/\S+\/pricing/);
 });

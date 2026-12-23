@@ -251,7 +251,7 @@ test("Polar members: the extension gets the real plan name, ad-free state and wh
     });
   const me = async (user) => (await call("GET", "/extension/me", { bearer: (await connect(user)).token })).data.user;
 
-  const cases = [["early_access", false, "Early Access"], ["pro", true, "Sketch shaper PRO"], ["sponsor", true, "Sponsor"]];
+  const cases = [["early_access", false, "Early Access"], ["pro", true, "Sketch shaper PRO"], ["sponsor", true, "Studio"]];
   for (const [plan, isPro, tier] of cases) {
     const user = await makeUser(`polar-${plan}`);
     await polarSub(user, plan);

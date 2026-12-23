@@ -1,4 +1,4 @@
-// Writes the verification and welcome emails to email-preview/ so they can be opened in a browser.
+// Writes the verification, welcome and team emails to email-preview/ so they can be opened in a browser.
 //   npm run email:preview
 //   npm run email:preview -- --send someone@example.com   (sends real "[TEST]" copies through Brevo)
 import fs from "fs";
@@ -7,7 +7,12 @@ import { config } from "../config/config.mjs";
 import { sendMail } from "../utils/mailer.mjs";
 import * as templates from "../utils/emailTemplates.mjs";
 
-const emails = { verify: templates.verifyEmail("preview-token-0123456789"), welcome: templates.welcomeEmail("Alex") };
+const emails = {
+  verify: templates.verifyEmail("preview-token-0123456789"),
+  welcome: templates.welcomeEmail("Alex"),
+  "team-added": templates.teamAdded({ ownerName: "Alex Smith", hasAccount: false }),
+  "team-removed": templates.teamRemoved(),
+};
 
 const dir = path.resolve("email-preview");
 fs.mkdirSync(dir, { recursive: true });

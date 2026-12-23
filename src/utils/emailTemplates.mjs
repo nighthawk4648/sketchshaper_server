@@ -168,6 +168,38 @@ export const welcomeEmail = (name) => {
   });
 };
 
+export const teamAdded = ({ ownerName, hasAccount }) => {
+  // The name is whatever its owner typed, so it is kept short and out of the subject
+  const who = String(ownerName || "").replace(/\s+/g, " ").trim().slice(0, 60) || "A Sketch shaper member";
+  return branded({
+    subject: "You've been added to a Sketch shaper Studio team",
+    preheader: "PRO models on the website and in SketchUp, at no cost to you.",
+    heading: "You've been added to a Studio team",
+    paragraphs: [
+      `${who} added you to their Sketch shaper Studio team.`,
+      "It gives you PRO models on the website and in SketchUp, at no cost to you.",
+      "To use it, you must use this email address, the one this message was sent to.",
+    ],
+    buttons: [
+      hasAccount
+        ? { label: "Sign in", url: `${site()}/login?team=1` }
+        : { label: "Create your free account", url: `${site()}/signup?team=1` },
+    ],
+    note: "If you weren't expecting this, you can ignore this email.",
+    footerReason: "You're receiving this email because a Studio team owner added this address to their team.",
+  });
+};
+
+export const teamRemoved = () =>
+  branded({
+    subject: "You're no longer in a Sketch shaper Studio team",
+    preheader: "Your account stays. PRO from the team has ended.",
+    heading: "You're no longer in a Studio team",
+    paragraphs: ["You've been removed from a Sketch shaper Studio team.", "Your account stays, but the PRO access you had from the team has ended."],
+    buttons: [{ label: "See the plans", url: `${site()}/pricing` }],
+    footerReason: "You're receiving this email because you were in a Sketch shaper Studio team.",
+  });
+
 export const resetPassword = (token) => ({
   subject: "Reset your password",
   ...wrap(

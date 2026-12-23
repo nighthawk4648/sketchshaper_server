@@ -4,7 +4,7 @@ import express from "express";
 import { prisma } from "../../db/prisma.mjs";
 import membersRouter from "../../routes/api/members.route.mjs";
 import siteStatsRouter from "../../routes/api/site-stats.route.mjs";
-import { NUMBERS_SINCE, newPaidWhere } from "./members.service.mjs";
+import { NUMBERS_SINCE, membersByEmail, newPaidWhere } from "./members.service.mjs";
 import globalErrorHandler from "../../middlewares/errors/globalErrorHandler.mjs";
 import { createSession, ADMIN_COOKIE } from "../../utils/session.mjs";
 import { accessOf, isPro, proStatus } from "../pro/pro.service.mjs";
@@ -397,18 +397,88 @@ test("search treats % and _ as plain characters", async () => {
   assert.deepEqual(await found("mb_test"), []);
 });
 
+// ----- Studio teams -----
+
+let teams;
+const teamMembers = () =>
+  (teams ??= (async () => {
+    const make = (n, data) => prisma.siteUser.create({ data: { email: mail(`team-${n}`), email_verified_at: new Date(), ...data } });
+    const studio = (n, extra) => make(n, { name: "Stu Owner", access: "pro", access_tier: "Studio", ...extra });
+    const list = (owner, people) => prisma.teamMember.createMany({ data: people.map((p) => ({ owner_id: owner.id, email: p.email })) });
+    const set = {
+      owner: await studio("owner"),
+      mate: await make("mate"),
+      waiting: await make("waiting", { email_verified_at: null }),
+      blocked: await make("blocked", { access: "blocked" }),
+      early: await make("early", { access: "pro", access_tier: "Early Access" }),
+      endedOwner: await studio("ended-owner", { access_until: new Date(Date.now() - 1000) }),
+      endedMate: await make("ended-mate"),
+    };
+    await list(set.owner, [set.mate, set.waiting, set.blocked, set.early]);
+    await list(set.endedOwner, [set.endedMate]);
+    return set;
+  })());
+
+test("list and detail say who owns a team and who has PRO through one", async () => {
+  const t = await teamMembers();
+  const listed = Object.fromEntries((await list("limit=100")).result.map((m) => [m.email, m]));
+  const listedEmails = [t.mate, t.waiting, t.blocked, t.early].map((u) => u.email);
+  const inTeam = { role: "member", ownerId: t.owner.id, ownerName: "Stu Owner", ownerEmail: t.owner.email };
+  const expected = [
+    [t.owner, "manual", true, { role: "owner", members: listedEmails }],
+    [t.mate, "team", true, inTeam],
+    [t.early, "team", true, inTeam],
+    [t.waiting, null, false, null],
+    [t.blocked, "blocked", false, null],
+    [t.endedOwner, null, false, null],
+    [t.endedMate, null, false, null],
+  ];
+  const byEmail = await membersByEmail(expected.map(([u]) => u.email));
+  for (const [user, source, has, team] of expected) {
+    const detail = (await call(`/${user.id}`)).body.data;
+    for (const m of [listed[user.email], detail, byEmail.get(user.email)]) {
+      assert.deepEqual([m.proSource, m.isPro, m.adFree, m.team], [source, has, has, team], user.email);
+    }
+  }
+  const saved = (await setAccess(t.mate.id, { access: "normal", note: "teammate" })).body.data;
+  assert.deepEqual([saved.proSource, saved.isPro, saved.team], ["team", true, inTeam]);
+});
+
+test("a teammate is in PRO, not in Free or Ad-free, and not counted as paid", async () => {
+  const t = await teamMembers();
+  const tab = async (access) => emailsOf(await list(`access=${access}&limit=100`));
+  const [pro, free, adFree] = [await tab("pro"), await tab("free"), await tab("adfree")];
+  for (const u of [t.mate, t.early]) assert.deepEqual([pro, free, adFree].map((l) => l.includes(u.email)), [true, false, false], u.email);
+  for (const u of [t.waiting, t.endedMate]) assert.deepEqual([pro, free, adFree].map((l) => l.includes(u.email)), [false, true, false], u.email);
+  assert.ok(!pro.includes(t.blocked.email) && !free.includes(t.blocked.email));
+  assert.ok(emailsOf(await list("filter=pro&limit=100")).includes(t.mate.email));
+  assert.ok(!emailsOf(await list("filter=free&limit=100")).includes(t.mate.email));
+  assert.equal(await prisma.siteUser.count({ where: { AND: [newPaidWhere(), { id: { in: [t.mate.id, t.early.id] } }] } }), 0);
+});
+
+test("source Studio team: access from a team on PRO, listed in a team on other tabs", async () => {
+  const t = await teamMembers();
+  const source = async (access, name) => emailsOf(await list(`access=${access}&source=${name}&limit=100`));
+  const emails = (...users) => users.map((u) => u.email).sort();
+  assert.deepEqual(await source("pro", "team"), emails(t.mate, t.early));
+  assert.deepEqual(await source("all", "team"), emails(t.mate, t.waiting, t.blocked, t.early));
+  assert.deepEqual(await source("free", "team"), emails(t.waiting));
+  for (const other of ["manual", "patreon", "polar"]) assert.ok(!(await source("pro", other)).includes(t.mate.email), other);
+});
+
 test("people numbers add up and match the lists", async () => {
   await extraMembers();
+  await teamMembers();
   const { people } = (await call("/stats")).body.data;
   assert.equal(people.pro + people.adFree + people.free + people.blocked, people.total);
-  const { manual, patreon, polar } = people.proBySource;
-  assert.equal(manual + patreon + polar, people.pro);
+  assert.ok(people.proBySource.team >= 2, "this run's teammates");
   // The whole table, not just this run's accounts, so the stamp search is not used. Other test files add accounts
   // at the same time, so compare only when the numbers did not change while the lists were read.
   const total = async (query) => (await call(`?${query}`)).body.data.pagination.total;
-  const sources = ["manual", "patreon", "polar"];
+  const sources = ["manual", "patreon", "polar", "team"];
   let snapshot;
-  for (let tries = 0; tries < 10; tries++) {
+  for (let tries = 0; tries < 60; tries++) {
+    if (tries) await new Promise((resolve) => setTimeout(resolve, 100));
     const before = (await call("/stats")).body.data.people;
     const lists = { free: await total("access=free") };
     for (const source of sources) lists[source] = await total(`access=pro&source=${source}`);
@@ -419,6 +489,9 @@ test("people numbers add up and match the lists", async () => {
     }
   }
   assert.ok(snapshot, "the members table kept changing");
+  // Checked here: the counts are separate queries, so a changing table can leave one answer out of step
+  const { manual, patreon, polar, team } = snapshot.people.proBySource;
+  assert.equal(manual + patreon + polar + team, snapshot.people.pro);
   for (const source of sources) assert.equal(snapshot.people.proBySource[source], snapshot.lists[source], source);
   assert.equal(snapshot.people.free, snapshot.lists.free);
   assert.equal(people.signupsByDay.length, 30);

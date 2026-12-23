@@ -1,17 +1,9 @@
 import catchError from "../../middlewares/errors/catchError.mjs";
 import responseHandler from "../../utils/responseHandler.mjs";
 import { config } from "../../config/config.mjs";
-import { SITE_COOKIE, findSession, readCookie } from "../../utils/session.mjs";
-import { AuthError } from "../auth/auth.service.mjs";
+import { signedInUser } from "../auth/signedInUser.mjs";
 import { verifySignature } from "./polar.webhook.mjs";
 import * as service from "./polar.service.mjs";
-
-// Checkout and billing are for signed-in visitors only; the website's cookie says who is asking
-async function signedInUser(req) {
-  const session = await findSession(readCookie(req, SITE_COOKIE), "website");
-  if (!session?.site_user) throw new AuthError("Please sign in first.", 401);
-  return session.site_user;
-}
 
 class PolarController {
   offer = (req, res) => res.status(200).json(responseHandler(200, "OK", { active: service.offerActive() }));
