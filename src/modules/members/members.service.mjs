@@ -197,7 +197,7 @@ export async function membersByEmail(emails) {
   return new Map((await memberShapes(users)).map((m) => [m.email.toLowerCase(), m]));
 }
 
-async function findMember(id) {
+export async function findMember(id) {
   const user = await prisma.siteUser.findUnique({ where: { id: parseInt(id) || 0 }, include: MEMBER_DATA });
   if (!user) throw new AuthError("Member not found", 404);
   return user;
@@ -225,6 +225,14 @@ export async function setAccess(id, { access, tier = null, until = null, note = 
     include: MEMBER_DATA,
   });
   return oneShape(updated);
+}
+
+// "Don't count" and "Count again": the owner's test accounts are left out of the checkout numbers
+export async function setTest(id, { isTest } = {}) {
+  if (typeof isTest !== "boolean") throw new AuthError("isTest must be true or false.");
+  const user = await findMember(id);
+  await prisma.siteUser.update({ where: { id: user.id }, data: { is_test: isTest } });
+  return { id: user.id, isTest };
 }
 
 // ----- Payments made outside Patreon, recorded by an admin -----

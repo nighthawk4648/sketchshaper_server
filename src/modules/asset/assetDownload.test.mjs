@@ -323,3 +323,132 @@ test("a replaced gallery photo (new file + old one on the removal list) leaves o
   assert.equal(onDisk(keep), false);
   assert.ok(onDisk(after[0].image));
 });
+
+const post = (url, body) =>
+  fetch(`${base}${url}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+test("an unfinished 3D replacement changes nothing; a finished one replaces file and size", async () => {
+  const old = await makeAsset("replace", "free", fileOf(`dl-${stamp}-old.skp`));
+  const state = () => prisma.asset.findUnique({ where: { id: old.id }, include: { file: true } });
+  const originalFilename = `dl-${stamp}-new.zip`;
+  const begin = () => post(`/${old.id}/initialize`, { totalChunks: 1, totalSize: 5000, originalFilename });
+
+  assert.equal((await begin()).status, 201);
+  let now = await state();
+  assert.deepEqual(
+    [now.size, now.file.main_file, now.file.file_type, Number(now.file.file_size), now.file.upload_status],
+    ["x", `sketchshaper-pro/dl-${stamp}-old.skp`, ".skp", content.length, "completed"],
+  );
+
+  const { uploadSessionId } = (await (await begin()).json()).data;
+  const form = new FormData();
+  form.append("uploadSessionId", uploadSessionId);
+  form.append("chunkIndex", "0");
+  form.append("chunk", new Blob([Buffer.alloc(5000, 1)]), "chunk");
+  assert.equal((await fetch(`${base}/upload-chunk`, { method: "POST", body: form })).status, 200);
+  assert.equal((await post("/complete", { uploadSessionId, originalFilename })).status, 200);
+  now = await state();
+  fs.unlinkSync(path.join(dir, path.basename(now.file.main_file)));
+  assert.deepEqual([now.size, now.file.file_type, Number(now.file.file_size)], ["4.88 KB", ".zip", 5000]);
+  assert.equal(fs.existsSync(path.join(dir, `dl-${stamp}-old.skp`)), false);
+});
+
+test("an empty 3D file is refused and the old one stays", async () => {
+  const res = await post(`/${pro.id}/initialize`, { totalChunks: 0, totalSize: 0, originalFilename: "empty.skp" });
+  assert.equal(res.status, 400);
+  assert.ok(fs.existsSync(path.join(dir, `dl-${stamp}-pro.skp`)));
+});
+
+// ---- who downloaded, for the admin's activity view ----
+const rowsOf = (asset_id) =>
+  prisma.assetDownload.findMany({ where: { asset_id }, select: { site_user_id: true, source: true }, orderBy: { id: "asc" } });
+// The row is written beside the download, not before it
+const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+const fetched = async (id, headers) => {
+  const res = await download(id, headers);
+  await res.arrayBuffer();
+  await settle();
+  return res.status;
+};
+const keyFor = async (siteUserId, kind = "extension", ttlMs = 60_000) =>
+  (await createSession({ kind, siteUserId, ttlMs }, { ip: "1.1.1.1", get: () => "t" })).token;
+const bearer = (key) => ({ Authorization: `Bearer ${key}` });
+
+test("a download remembers the member and whether it came from the website or the extension", async () => {
+  const model = await makeAsset("logged", "free", fileOf(`dl-${stamp}-logged.skp`));
+  const extension = bearer(await keyFor(member.id));
+  const web = { site_user_id: member.id, source: "website" };
+  const ext = { site_user_id: member.id, source: "extension" };
+
+  assert.equal(await fetched(model.id, { Cookie: proCookie }), 200);
+  assert.deepEqual(await rowsOf(model.id), [web]);
+  assert.equal(await fetched(model.id, extension), 200);
+  assert.deepEqual(await rowsOf(model.id), [web, ext]);
+  assert.equal(await fetched(model.id, { Cookie: proCookie }), 200);
+  assert.deepEqual(await rowsOf(model.id), [web, ext], "a repeat is the same download");
+});
+
+test("a HEAD check and a later piece of a resumed download are not recorded", async () => {
+  const model = await makeAsset("unlogged", "free", fileOf(`dl-${stamp}-unlogged.skp`));
+  await fetch(`${base}/${model.id}/download`, { method: "HEAD", headers: { Cookie: proCookie } });
+  assert.equal(await fetched(model.id, { Cookie: proCookie, Range: "bytes=10-" }), 206);
+  assert.deepEqual(await rowsOf(model.id), []);
+});
+
+test("signed out, or with a missing, expired or wrong key, a free model still downloads and nothing is recorded", async () => {
+  const model = await makeAsset("anyone", "free", fileOf(`dl-${stamp}-anyone.skp`));
+  for (const headers of [
+    {},
+    bearer("not-a-real-key"),
+    { Authorization: "Bearer" },
+    bearer(await keyFor(member.id, "extension", -1000)), // expired
+    bearer(await keyFor(member.id, "website")), // the wrong kind of key
+    { ...bearer("not-a-real-key"), Cookie: proCookie }, // a key is judged on its own, as for PRO models
+    { Cookie: `${SITE_COOKIE}=nonsense` },
+    { Cookie: adminCookie },
+  ]) {
+    assert.equal(await fetched(model.id, headers), 200);
+  }
+  assert.deepEqual(await rowsOf(model.id), []);
+});
+
+test("PRO models still answer 401 and 403, and only a delivered file is recorded", async (t) => {
+  const model = await makeAsset("logged pro", "paid", fileOf(`dl-${stamp}-logged-pro.skp`));
+  const plain = await prisma.siteUser.create({ data: { email: `dl-test-${stamp}-plain@example.test` } });
+  t.after(() => prisma.siteUser.delete({ where: { id: plain.id } }));
+  assert.equal(await fetched(model.id), 401);
+  assert.equal(await fetched(model.id, bearer("not-a-real-key")), 401);
+  assert.equal(await fetched(model.id, bearer(await keyFor(plain.id))), 403);
+  assert.deepEqual(await rowsOf(model.id), []);
+  assert.equal(await fetched(model.id, bearer(await keyFor(member.id))), 200);
+  assert.deepEqual(await rowsOf(model.id), [{ site_user_id: member.id, source: "extension" }]);
+});
+
+test("a record that fails or hangs never touches the download", async (t) => {
+  const model = await makeAsset("broken log", "free", fileOf(`dl-${stamp}-broken.skp`));
+  const paid = await makeAsset("stuck log", "paid", fileOf(`dl-${stamp}-stuck.skp`));
+  const { create, findFirst } = prisma.assetDownload;
+  const quiet = console.error;
+  const logged = [];
+  console.error = (...args) => logged.push(args.join(" "));
+  t.after(() => {
+    Object.assign(prisma.assetDownload, { create, findFirst });
+    console.error = quiet;
+  });
+
+  prisma.assetDownload.create = async () => {
+    throw new Error("insert refused");
+  };
+  const res = await download(model.id, { Cookie: proCookie });
+  assert.equal(res.status, 200);
+  assert.equal((await res.arrayBuffer()).byteLength, content.length);
+  await settle();
+  assert.deepEqual(logged, ["[download-log] insert refused"]);
+
+  prisma.assetDownload.findFirst = () => new Promise(() => {}); // never answers
+  for (const id of [model.id, paid.id]) {
+    const stuck = await download(id, { Cookie: proCookie }, AbortSignal.timeout(5000));
+    assert.equal(stuck.status, 200);
+    assert.equal((await stuck.arrayBuffer()).byteLength, content.length);
+  }
+});

@@ -149,15 +149,22 @@ export async function isPro(siteUserId, { refresh = false, maxAgeMs = RECHECK_MS
   return accessOf(user, link).isPro; // an Early Access pledge is not PRO
 }
 
-// Used by the download route for PRO models: throws a 401 (not signed in) or 403 (not PRO)
-export async function assertProDownload(req) {
+// Who is asking for a file: { siteUserId, source }, or null when signed out
+export async function downloader(req) {
   // The website proves who is asking with its cookie, the SketchUp extension with its own key
   const bearer = readBearer(req);
   const session = bearer
     ? await findSession(bearer, "extension")
     : await findSession(readCookie(req, SITE_COOKIE), "website");
-  if (!session?.site_user) throw new AuthError("Please sign in to download PRO models.", 401);
-  if (!(await isPro(session.site_user.id, { refresh: true }))) {
+  return session?.site_user ? { siteUserId: session.site_user.id, source: bearer ? "extension" : "website" } : null;
+}
+
+// Used by the download route for PRO models: throws a 401 (not signed in) or 403 (not PRO)
+export async function assertProDownload(req) {
+  const who = await downloader(req);
+  if (!who) throw new AuthError("Please sign in to download PRO models.", 401);
+  if (!(await isPro(who.siteUserId, { refresh: true }))) {
     throw new AuthError("PRO access is required to download this model.", 403);
   }
+  return who;
 }

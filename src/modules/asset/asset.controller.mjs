@@ -5,7 +5,8 @@ import fs from "fs";
 import path from "path";
 import { pipeline } from "stream";
 import { prisma } from "../../db/prisma.mjs";
-import { assertProDownload } from "../pro/pro.service.mjs";
+import { assertProDownload, downloader } from "../pro/pro.service.mjs";
+import { recordDownload } from "../activity/downloads.mjs";
 import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { notifyGoogleAsset, buildCanonicalAssetUrl } from "../../utils/googleIndexer.mjs";
 import { notifyIndexNow } from "../../utils/indexNow.mjs";
@@ -662,7 +663,7 @@ class AssetController {
     const fileInfo = await assetService.downloadAsset(id);
 
     // PRO models need a signed-in visitor with PRO access. Anything not plainly free counts as PRO, so a bad value locks.
-    if (fileInfo.accessType !== "free") await assertProDownload(req);
+    const who = fileInfo.accessType !== "free" ? await assertProDownload(req) : null;
 
     // Construct full file path
     const fullPath = path.join(process.cwd(), "uploads", fileInfo.filePath);
@@ -691,6 +692,10 @@ class AssetController {
     // One download = one count: not HEAD checks, not the later pieces of a resumed download
     if (req.method === "GET" && start === 0) {
       await assetService.countDownload(fileInfo.assetId).catch((err) => console.error("Download count failed:", err.message));
+      // Not awaited: the file never waits to learn who took it
+      Promise.resolve(who || downloader(req))
+        .then((by) => by && recordDownload({ ...by, assetId: fileInfo.assetId }))
+        .catch((err) => console.error("Download log failed:", err.message));
     }
 
     res.attachment(fileInfo.fileName); // Content-Disposition that is valid for names in any language

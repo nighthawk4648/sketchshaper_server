@@ -66,6 +66,9 @@ model SiteUser {
   polar_subscriptions PolarSubscription[]
   image_search_uses ImageSearchUse[]
   team_members      TeamMember[]
+  is_test           Boolean      @default(false) // the owner's test accounts: left out of the checkout numbers
+  asset_downloads   AssetDownload[]
+  photo_searches    PhotoSearch[]
 }
 
 // An email a Studio owner listed as a teammate. Access is worked out from this on each request.
@@ -247,6 +250,8 @@ model Asset {
   parent_relations AssetRelation[] @relation("ParentAssetRelations")
   child_relations  AssetRelation[] @relation("ChildAssetRelations")
   blog_assets      BlogAsset[]
+  gallery_assets   GalleryAsset[]
+  asset_downloads  AssetDownload[]
 
   @@index([access_type])
   @@index([sub_category_id])
@@ -426,8 +431,29 @@ model Blog {
 model Gallery {
   id         Int      @id @default(autoincrement())
   image      String
+  title      String   @default("")
+  made_by    String   @default("")
+  alt        String   @default("")
+  is_shown   Boolean  @default(true)
+  position   Int      @default(0) // lowest comes first
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+
+  assets GalleryAsset[]
+}
+
+model GalleryAsset {
+  id         Int      @id @default(autoincrement())
+  gallery_id Int
+  asset_id   Int
+  position   Int      @default(0)
+  gallery    Gallery  @relation(fields: [gallery_id], references: [id], onDelete: Cascade)
+  asset      Asset    @relation(fields: [asset_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@unique([gallery_id, asset_id])
+  @@index([gallery_id])
+  @@index([asset_id])
 }
 
 model PatreonUser {
@@ -478,7 +504,24 @@ model PhotoSearch {
   first_sub_category String?  @db.VarChar(191)
   outcome            String   @db.VarChar(20) // results, not_in_catalog, no_match
   thumb              Bytes    @db.MediumBlob // WebP, longest side 200 px
+  site_user_id       Int? // who searched; empty for older rows and deleted accounts
+  site_user          SiteUser? @relation(fields: [site_user_id], references: [id], onDelete: SetNull)
 
+  @@index([created_at])
+  @@index([site_user_id, created_at])
+}
+
+// One row per download by a signed-in member, for the admin's activity view. Purged after 30 days.
+model AssetDownload {
+  id           Int      @id @default(autoincrement())
+  site_user_id Int
+  site_user    SiteUser @relation(fields: [site_user_id], references: [id], onDelete: Cascade)
+  asset_id     Int
+  asset        Asset    @relation(fields: [asset_id], references: [id], onDelete: Cascade)
+  source       String   @db.VarChar(10) // website | extension
+  created_at   DateTime @default(now())
+
+  @@index([site_user_id, created_at])
   @@index([created_at])
 }
 

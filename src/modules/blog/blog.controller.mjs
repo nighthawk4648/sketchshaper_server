@@ -9,6 +9,7 @@ class BlogsController {
   createBlog = catchError(async (req, res, next) => {
     const {
       title,
+      slug,
       name,
       short_description,
       paragraph_one,
@@ -27,6 +28,7 @@ class BlogsController {
 
     const blog = await blogService.createBlog({
       title,
+      slug,
       name,
       short_description,
       paragraph_one,
@@ -53,6 +55,7 @@ class BlogsController {
     const { id } = req.params;
     const {
       title,
+      slug,
       name,
       short_description,
       paragraph_one,
@@ -70,6 +73,7 @@ class BlogsController {
 
     const blog = await blogService.updateBlog(id, {
       title,
+      slug,
       name,
       short_description,
       paragraph_one,

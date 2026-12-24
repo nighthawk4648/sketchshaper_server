@@ -13,6 +13,7 @@ export const TAG = {
   sliders: "sliders",
   innovative: "innovative",
   blogs: "blogs",
+  gallery: "gallery",
   catalog: "catalog", // the website's search results (/api/catalog): purged by the search index itself, once it has changed
   asset: (id) => `asset-${id}`,
   category: (id) => `category-${id}`,
@@ -49,6 +50,7 @@ export function categoryTags({ categoryIds = [], subCategoryId } = {}) {
     TAG.categories,
     TAG.subCategories,
     TAG.assets,
+    TAG.gallery, // its linked models carry category names and addresses
     ...categoryIds.map(TAG.category),
     subCategoryId && TAG.subCategory(subCategoryId),
   ]);

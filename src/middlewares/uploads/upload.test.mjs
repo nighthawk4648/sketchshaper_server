@@ -34,3 +34,7 @@ test("sanitizeFileName caps long slugs to 80 chars", () => {
   assert.equal(baseName.length, 80);
 });
 
+test("files with the same name saved at the same moment get different names", () => {
+  const names = Array.from({ length: 50 }, () => sanitizeFileName("render.png", "cover"));
+  assert.equal(new Set(names).size, 50);
+});

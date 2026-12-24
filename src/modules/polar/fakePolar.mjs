@@ -3,7 +3,7 @@ import http from "http";
 // A stand-in for Polar's API, used only by tests. Its products carry the plan and period in their metadata,
 // like the real ones. There is no sponsor-yearly product, and an archived duplicate of pro-monthly comes first.
 export async function startFakePolar() {
-  const calls = { checkouts: [], sessions: [], products: 0, auth: [] };
+  const calls = { checkouts: [], sessions: [], products: 0, auth: [], lists: [] };
   const state = { fail: false };
   const product = (plan, period, over = {}) => ({
     id: `prod-${plan}-${period}`,
@@ -20,6 +20,8 @@ export async function startFakePolar() {
     product("sponsor", "monthly"),
     { id: "prod-untagged", is_archived: false, metadata: {} },
   ];
+  // What the admin's pages read; a test fills these, newest first
+  const data = { orders: [], subscriptions: [], checkouts: [], products };
 
   const json = (res, status, body) => {
     res.writeHead(status, { "Content-Type": "application/json" });
@@ -35,9 +37,17 @@ export async function startFakePolar() {
   const server = http.createServer(async (req, res) => {
     calls.auth.push(req.headers.authorization);
     if (state.fail) return json(res, 500, { error: "boom" });
-    if (req.method === "GET" && req.url.startsWith("/products/")) {
-      calls.products += 1;
-      return json(res, 200, { items: products });
+    const { pathname, searchParams } = new URL(req.url, "http://fake");
+    const list = Object.hasOwn(data, pathname.slice(1, -1)) && data[pathname.slice(1, -1)];
+    if (req.method === "GET" && list) {
+      calls.lists.push(req.url);
+      if (pathname === "/products/") calls.products += 1;
+      const limit = Number(searchParams.get("limit")) || 10;
+      const page = Number(searchParams.get("page")) || 1;
+      return json(res, 200, {
+        items: list.slice((page - 1) * limit, page * limit),
+        pagination: { total_count: list.length, max_page: Math.ceil(list.length / limit) },
+      });
     }
     if (req.method === "POST" && req.url === "/checkouts/") {
       const body = await readJson(req);
@@ -52,5 +62,5 @@ export async function startFakePolar() {
     json(res, 404, { error: "not found" });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return { url: `http://127.0.0.1:${server.address().port}`, calls, state, close: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}`, calls, state, data, close: () => server.close() };
 }

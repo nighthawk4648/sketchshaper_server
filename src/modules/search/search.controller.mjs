@@ -52,7 +52,7 @@ class SearchController {
       throw error;
     }
     res.status(200).json(responseHandler(200, "Image search done", data));
-    recordPhotoSearch({ buffer: body, area: req.query.area === "1", ...log }); // after the answer; never throws
+    recordPhotoSearch({ buffer: body, area: req.query.area === "1", siteUserId: req.siteUserId, ...log }); // after the answer; never throws
     recordSearch(req.siteUserId).catch((error) => console.error("[image-quota]", error.message)); // only a 200 counts
   });
 }

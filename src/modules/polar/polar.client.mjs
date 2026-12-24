@@ -32,3 +32,10 @@ export const listProducts = () => call("product list", "get", "/products/?is_arc
 export const createCheckout = (body) => call("checkout", "post", "/checkouts/", body);
 export const createCustomerSession = (externalCustomerId, returnUrl) =>
   call("customer session", "post", "/customer-sessions/", { external_customer_id: externalCustomerId, return_url: returnUrl });
+
+// What the admin's pages read, a page of 100 at a time. Subscriptions cannot be sorted by created_at.
+export const listOrders = (page) => call("order list", "get", `/orders/?limit=100&page=${page}&sorting=-created_at`);
+export const listSubscriptions = (page) => call("subscription list", "get", `/subscriptions/?limit=100&page=${page}&sorting=-started_at`);
+export const listCheckouts = (page) => call("checkout list", "get", `/checkouts/?limit=100&page=${page}&sorting=-created_at`);
+// Archived products too: old checkouts still point at them
+export const listAllProducts = (page) => call("product list", "get", `/products/?limit=100&page=${page}`);

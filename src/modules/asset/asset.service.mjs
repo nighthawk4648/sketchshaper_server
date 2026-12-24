@@ -87,41 +87,31 @@ class AssetService {
       );
     }
 
+    if (!(parseInt(totalSize) > 0 && parseInt(totalChunks) > 0)) {
+      const err = new Error("The 3D file is empty.");
+      err.status = 400;
+      throw err;
+    }
+
     const finalAssetId = parseInt(assetId);
 
     // Generate upload session ID
     const uploadSessionId = chunkUploadHelper.generateSessionId();
     const fileType = chunkUploadHelper.getFileExtension(originalFilename);
 
-    // Create AssetFile record to track the upload
+    // Create AssetFile record to track the upload. Size, type and status are set by completeUpload,
+    // so a replacement that fails leaves the old file's details as they were.
     await prisma.assetFile.upsert({
       where: { asset_id: finalAssetId },
       update: {
         upload_session_id: uploadSessionId,
-        upload_status: "pending",
-        upload_progress: 0,
-        uploaded_chunks: 0,
         total_chunks: parseInt(totalChunks),
-        file_type: fileType,
-        file_size: BigInt(totalSize),
       },
       create: {
         asset_id: finalAssetId,
         upload_session_id: uploadSessionId,
-        upload_status: "pending",
-        upload_progress: 0,
-        uploaded_chunks: 0,
         total_chunks: parseInt(totalChunks),
-        file_type: fileType,
-        file_size: BigInt(totalSize),
-        main_file: "",
       },
-    });
-
-    // Auto-update Asset.size from the browser-reported total file size
-    await prisma.asset.update({
-      where: { id: finalAssetId },
-      data: { size: chunkUploadHelper.formatBytes(parseInt(totalSize)) },
     });
 
     return {

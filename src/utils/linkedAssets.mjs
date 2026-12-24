@@ -1,4 +1,5 @@
 import { prisma } from "../db/prisma.mjs";
+import { TAG } from "./cacheTags.mjs";
 
 /** Fields a linked-asset card needs. Never includes main_file or gallery images. */
 export const LINKED_ASSET_SELECT = {
@@ -65,14 +66,14 @@ export async function filterExistingAssetIds(ids) {
   return ids.filter((n) => existing.has(n));
 }
 
-/** Cache tags of every model and blog that embeds any of the given assets. */
+/** Cache tags of every model, blog and the gallery that embeds any of the given assets. */
 export async function getLinkedParentTags(assetIds) {
   const ids = (Array.isArray(assetIds) ? assetIds : [assetIds])
     .map((n) => parseInt(n))
     .filter((n) => !isNaN(n));
   if (!ids.length) return [];
 
-  const [parentRels, blogRels] = await Promise.all([
+  const [parentRels, blogRels, galleryRel] = await Promise.all([
     prisma.assetRelation.findMany({
       where: { child_asset_id: { in: ids } },
       select: { parent_asset_id: true },
@@ -81,10 +82,15 @@ export async function getLinkedParentTags(assetIds) {
       where: { asset_id: { in: ids } },
       select: { blog_id: true },
     }),
+    prisma.galleryAsset.findFirst({
+      where: { asset_id: { in: ids } },
+      select: { id: true },
+    }),
   ]);
 
   return [
     ...parentRels.map((r) => `asset-${r.parent_asset_id}`),
     ...blogRels.map((r) => `blog-${r.blog_id}`),
+    ...(galleryRel ? [TAG.gallery] : []),
   ];
 }

@@ -19,6 +19,8 @@ import teamRouter from "./team.route.mjs";
 import membersRouter from "./members.route.mjs";
 import photoSearchRouter from "./photo-search.route.mjs";
 import siteStatsRouter from "./site-stats.route.mjs";
+import textImageRouter from "./text-image.route.mjs";
+import paymentsRouter from "./payments.route.mjs";
 import { requireAdminForWrites } from "../../middlewares/auth/requireAdminForWrites.mjs";
 
 import extensionDownloadRouter from "./extension-download.route.mjs";
@@ -58,6 +60,8 @@ indexRouter.use("/team", teamRouter);
 indexRouter.use("/members", membersRouter);
 indexRouter.use("/photo-searches", photoSearchRouter);
 indexRouter.use("/site-stats", siteStatsRouter);
+indexRouter.use("/text-images", textImageRouter);
+indexRouter.use("/payments", paymentsRouter);
 
 indexRouter.use("/extension-downloads", extensionDownloadRouter);
 indexRouter.use("/extension", extensionRouter);

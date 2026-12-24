@@ -15,7 +15,7 @@ test("asset create, delete or move also purges the nav counts", () => {
 
 test("category changes purge the broad listing tags but never general", () => {
   const tags = categoryTags({ categoryIds: [1, 3], subCategoryId: 7 });
-  for (const t of ["categories", "sub-categories", "assets", "category-1", "category-3", "subcategory-7"]) {
+  for (const t of ["categories", "sub-categories", "assets", "category-1", "category-3", "subcategory-7", "gallery"]) {
     assert.ok(tags.includes(t), t);
   }
   assert.ok(!tags.includes(TAG.general));

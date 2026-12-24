@@ -5,6 +5,10 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+// Never the same number twice, so two pictures with one name saved together get two files
+let lastStamp = 0;
+const uniqueStamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1));
+
 /**
  * Sanitizes original filename into a clean, SEO-friendly, URL-safe slug.
  * Preserves search keywords while preventing collisions and path traversal.
@@ -12,7 +16,7 @@ const __dirname = dirname(__filename);
  */
 export function sanitizeFileName(originalName, fallbackFieldname = 'image') {
   if (!originalName || typeof originalName !== 'string') {
-    return `${fallbackFieldname}-${Date.now()}`;
+    return `${fallbackFieldname}-${uniqueStamp()}`;
   }
 
   const parsed = path.parse(originalName);
@@ -35,7 +39,7 @@ export function sanitizeFileName(originalName, fallbackFieldname = 'image') {
   // 3. Limit length to 80 chars to stay safely below MySQL VARCHAR and filesystem limits
   cleanName = cleanName.slice(0, 80).replace(/-+$/, '');
 
-  return `${cleanName}-${Date.now()}${ext}`;
+  return `${cleanName}-${uniqueStamp()}${ext}`;
 }
 
 const storage = multer.diskStorage({

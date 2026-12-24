@@ -113,13 +113,39 @@ test("outcome filter and stats agree", async () => {
     assert.equal(stats.notInCatalog.find((g) => g.guess === GUESS2).count, 2, "the old row is not counted");
     assert.equal((await get(`?outcome=not_in_catalog&guess=${GUESS2}`)).pagination.total, 2, "nor listed");
     assert.equal((await get(`?guess=${GUESS2}`)).pagination.total, 5);
-    assert.equal((await get("?outcome=bogus&limit=1")).pagination.total, (await get("?limit=1")).pagination.total, "an unknown outcome is ignored");
+    // Own guess only: other test files add searches at the same time
+    assert.equal((await get(`?outcome=bogus&guess=${GUESS2}`)).pagination.total, 5, "an unknown outcome is ignored");
     assert.ok(stats.notInCatalog.every((g, i, all) => !i || all[i - 1].count >= g.count), "biggest first");
     assert.equal(stats.offTopic - before.offTopic, 1, "off + no_match counts, off + results does not");
     assert.equal(stats.byDay.length, 30);
     assert.equal(stats.total, stats.outcomes.reduce((sum, o) => sum + o.count, 0));
-    assert.equal(stats.total - before.total, 5);
+    assert.equal(stats.guesses.filter((g) => g.guess === GUESS2).reduce((sum, g) => sum + g.count, 0), 5);
   } finally {
     await prisma.photoSearch.deleteMany({ where: { guess: GUESS2 } }); // the file-wide cleanup only knows GUESS
   }
+});
+
+test("a search remembers its member; old rows have none; the filter works and a deleted account keeps the search", async (t) => {
+  const get = async (path) => (await (await fetch(`${base}${path}`, { headers: { Cookie: cookie } })).json()).data;
+  const user = await prisma.siteUser.create({ data: { email: `ps-test-${stamp}-member@example.test`, name: "Ps Member" } });
+  const GUESS3 = `${GUESS}-c`;
+  t.after(async () => {
+    await prisma.photoSearch.deleteMany({ where: { guess: GUESS3 } });
+    await prisma.siteUser.deleteMany({ where: { id: user.id } });
+  });
+  await prisma.photoSearch.create({ data: { ...facts, guess: GUESS3, area: false, thumb: Buffer.from("x"), created_at: new Date(Date.now() - 60_000) } }); // from before
+  await recordPhotoSearch({ buffer: await png(60, 40), area: false, siteUserId: user.id, ...facts, guess: GUESS3 });
+
+  const member = { id: user.id, name: "Ps Member", email: user.email };
+  const all = await get(`?guess=${GUESS3}`);
+  assert.deepEqual(all.result.map((r) => r.member), [member, null]);
+  assert.deepEqual(Object.keys(all.result[0]).sort(), ["area", "best_score", "created_at", "first_sub_category", "guess", "guess_kind", "id", "margin", "member", "outcome", "results"]);
+
+  const theirs = await get(`?member=${user.id}`);
+  assert.equal(theirs.pagination.total, 1);
+  assert.deepEqual(theirs.result[0].member, member);
+  for (const bad of ["abc", "0", "99999999999"]) assert.equal((await get(`?member=${bad}`)).pagination.total, 0, bad);
+
+  await prisma.siteUser.delete({ where: { id: user.id } });
+  assert.deepEqual((await get(`?guess=${GUESS3}`)).result.map((r) => r.member), [null, null]);
 });

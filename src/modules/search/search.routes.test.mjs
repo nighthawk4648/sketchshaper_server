@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import sharp from "sharp";
 import { createEmbedderServer } from "../../imageEmbedder/server.mjs";
 
 const HOST = "http://127.0.0.1:7700";
@@ -136,4 +137,16 @@ test("a photo search that answers 200 adds exactly one row", async () => {
   await res.json();
   for (let i = 0; i < 50 && !(await uses(id)); i++) await new Promise((r) => setTimeout(r, 20)); // the row is written just after the answer
   assert.equal(await uses(id), 1);
+});
+
+test("a photo search is logged with the member who made it", async (t) => {
+  const { id, cookie } = await signedIn("log");
+  t.after(() => prisma.photoSearch.deleteMany({ where: { site_user_id: id } }));
+  const picture = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#c33" } }).jpeg().toBuffer();
+  const res = await postImage(cookie, picture);
+  assert.equal(res.status, 200);
+  await res.json();
+  const logged = () => prisma.photoSearch.count({ where: { site_user_id: id } });
+  for (let i = 0; i < 100 && !(await logged()); i++) await new Promise((r) => setTimeout(r, 20)); // written just after the answer
+  assert.equal(await logged(), 1);
 });

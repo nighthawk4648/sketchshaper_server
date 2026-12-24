@@ -14,6 +14,8 @@ import { softNotFound } from "./middlewares/softNotFound.mjs";
 import { cleanupFailedUploads } from "./middlewares/uploads/cleanupFailedUploads.mjs";
 import { startSearchIndexing } from "./modules/search/search.indexer.mjs";
 import { startPhotoSearchPurge } from "./modules/photoSearch/photoSearch.service.mjs";
+import { startTextImageCleanup } from "./modules/textImage/textImage.service.mjs";
+import { startDownloadPurge } from "./modules/activity/downloads.mjs";
 
 // Fix for BigInt serialization
 BigInt.prototype.toJSON = function () {
@@ -64,4 +66,6 @@ app.listen(config.port, () => {
   checkRevalidateConfig();
   startSearchIndexing();
   startPhotoSearchPurge();
+  startTextImageCleanup();
+  startDownloadPurge();
 });

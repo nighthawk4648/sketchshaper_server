@@ -11,13 +11,13 @@ const DAY = 24 * 60 * 60 * 1000;
 export const purgeBefore = (now = new Date()) => new Date(now.getTime() - KEEP_DAYS * DAY);
 
 // Called after the answer is sent: never throws, logs no picture data
-export async function recordPhotoSearch({ buffer, area, ...facts }) {
+export async function recordPhotoSearch({ buffer, area, siteUserId, ...facts }) {
   try {
     const thumb = await sharp(buffer, { limitInputPixels: 50_000_000 })
       .resize(THUMB_SIZE, THUMB_SIZE, { fit: "inside", withoutEnlargement: true })
       .webp({ quality: 70 })
       .toBuffer();
-    await prisma.photoSearch.create({ data: { ...facts, area, thumb } });
+    await prisma.photoSearch.create({ data: { ...facts, area, thumb, site_user_id: siteUserId } });
   } catch (error) {
     console.error("[photo-search-log]", error.message);
   }
@@ -26,21 +26,29 @@ export async function recordPhotoSearch({ buffer, area, ...facts }) {
 // Newest first; never selects the pictures
 const OUTCOMES = ["results", "not_in_catalog", "no_match"];
 
-export async function listPhotoSearches({ page = 1, limit = 20, guess = "", outcome = "" } = {}) {
+export async function listPhotoSearches({ page = 1, limit = 20, guess = "", outcome = "", member = "" } = {}) {
   // The same 30-day window as the stats
-  const where = { created_at: { gte: purgeBefore() }, ...(guess && { guess: String(guess) }), ...(OUTCOMES.includes(outcome) && { outcome }) };
+  const where = {
+    created_at: { gte: purgeBefore() },
+    ...(guess && { guess: String(guess) }),
+    ...(OUTCOMES.includes(outcome) && { outcome }),
+    // Anything that is not an id matches nobody, rather than showing everyone's searches
+    ...(member && { site_user_id: /^\d{1,9}$/.test(member) ? Number(member) : 0 }),
+  };
   const take = Math.min(Math.max(parseInt(limit) || 20, 1), 100);
   const safePage = Math.max(parseInt(page) || 1, 1);
-  const [result, total] = await Promise.all([
+  const [rows, total] = await Promise.all([
     prisma.photoSearch.findMany({
       where,
-      omit: { thumb: true },
+      omit: { thumb: true, site_user_id: true },
+      include: { site_user: { select: { id: true, name: true, email: true } } },
       orderBy: { created_at: "desc" },
       skip: (safePage - 1) * take,
       take,
     }),
     prisma.photoSearch.count({ where }),
   ]);
+  const result = rows.map(({ site_user, ...row }) => ({ ...row, member: site_user }));
   return { result, pagination: { total, totalPages: Math.ceil(total / take) || 1, currentPage: safePage, limit: take } };
 }
 
