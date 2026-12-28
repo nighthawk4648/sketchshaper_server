@@ -21,7 +21,9 @@ import photoSearchRouter from "./photo-search.route.mjs";
 import siteStatsRouter from "./site-stats.route.mjs";
 import textImageRouter from "./text-image.route.mjs";
 import paymentsRouter from "./payments.route.mjs";
-import { requireAdminForWrites } from "../../middlewares/auth/requireAdminForWrites.mjs";
+import healthRouter from "./health.route.mjs";
+import { adminWrites } from "../../middlewares/auth/requireAdminForWrites.mjs";
+import { history } from "../../modules/admin/logWrites.mjs";
 
 import extensionDownloadRouter from "./extension-download.route.mjs";
 import extensionRouter from "./extension.route.mjs";
@@ -40,18 +42,19 @@ indexRouter.get("/", (req, res, next) => {
 
 indexRouter.use(searchRouter);
 
+indexRouter.use("/health", healthRouter);
 indexRouter.use("/admins", adminRouter);
-indexRouter.use("/sliders", requireAdminForWrites, sliderRouter);
-indexRouter.use("/categories", requireAdminForWrites, categoryRouter);
-indexRouter.use("/sub-categories", requireAdminForWrites, subcategoryRouter);
-indexRouter.use("/assets", requireAdminForWrites, assetRouter);
-indexRouter.use("/pages", requireAdminForWrites, pageRouter);
-indexRouter.use("/general", requireAdminForWrites, generalRouter);
-indexRouter.use("/social", requireAdminForWrites, socialRouter);
-indexRouter.use("/innovative", requireAdminForWrites, innovativeFurnituresRouter);
-indexRouter.use("/supportedBy", requireAdminForWrites, supportedByRouter);
-indexRouter.use("/blogs", requireAdminForWrites, blogsRouter);
-indexRouter.use("/gallery", requireAdminForWrites, galleryRouter);
+indexRouter.use("/sliders", adminWrites("content"), history.sliders, sliderRouter);
+indexRouter.use("/categories", adminWrites("catalog"), history.categories, categoryRouter);
+indexRouter.use("/sub-categories", adminWrites("catalog"), history.subCategories, subcategoryRouter);
+indexRouter.use("/assets", adminWrites("catalog"), history.assets, assetRouter);
+indexRouter.use("/pages", adminWrites("content"), history.pages, pageRouter);
+indexRouter.use("/general", adminWrites(), history.general, generalRouter); // two areas, so each route says its own
+indexRouter.use("/social", adminWrites("content"), history.social, socialRouter);
+indexRouter.use("/innovative", adminWrites("content"), innovativeFurnituresRouter);
+indexRouter.use("/supportedBy", adminWrites("content"), history.supportedBy, supportedByRouter);
+indexRouter.use("/blogs", adminWrites("content"), history.blogs, blogsRouter);
+indexRouter.use("/gallery", adminWrites("content"), history.gallery, galleryRouter);
 indexRouter.use("/auth", authRouter);
 indexRouter.use("/google", googleRouter);
 indexRouter.use("/patreon", patreonRouter);

@@ -1,4 +1,5 @@
-export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Printable ASCII only: the database treats look-alike letters as equal, so they are refused outright
+export const EMAIL_PATTERN = /^[\x21-\x3f\x41-\x7e]+@[\x21-\x3f\x41-\x7e]+\.[\x21-\x3f\x41-\x7e]+$/;
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX_BYTES = 72; // bcrypt ignores everything after 72 bytes
 

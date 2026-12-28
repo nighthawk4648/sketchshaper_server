@@ -218,3 +218,29 @@ export const alreadyRegistered = () => ({
   subject: "You already have an account",
   ...wrap("You already have an account", ["Someone tried to sign up with this email, but an account already exists.", `You can sign in at ${site()}/login, or reset your password from the sign-in page.`]),
 });
+
+// The token is after "#", so it never reaches a server's log
+const adminLink = (token) => `${config.admin_url}/set-password#${token}`;
+
+export const adminInvite = ({ invitedBy, token }) => ({
+  subject: "You're invited to the Sketch shaper admin panel",
+  ...wrap(
+    "You're invited to the Sketch shaper admin panel",
+    [`${invitedBy} invited you to the Sketch shaper admin panel.`, "Open the link to choose your password. It works for 3 days."],
+    adminLink(token),
+  ),
+});
+
+export const adminResetPassword = (token) => ({
+  subject: "Reset your admin password",
+  ...wrap(
+    "Reset your admin password",
+    ["We received a request to reset your password for the Sketch shaper admin panel.", "The link works for 1 hour. If this was not you, you can ignore this email and your password stays the same."],
+    adminLink(token),
+  ),
+});
+
+export const adminPasswordChanged = () => ({
+  subject: "Your admin password was changed",
+  ...wrap("Your admin password was changed", ["The password for your Sketch shaper admin account was just changed.", "If this was not you, reset your password right away and tell whoever manages the admin panel."]),
+});

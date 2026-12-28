@@ -2,7 +2,9 @@ import { prisma } from "../../db/prisma.mjs";
 import { deleteSiteUserSessions } from "../../utils/session.mjs";
 import { sendQuietly } from "../../utils/sendQuietly.mjs";
 import * as templates from "../../utils/emailTemplates.mjs";
+import { isValidEmail } from "./auth.validation.mjs";
 import { confirmEmail } from "./confirmEmail.mjs";
+import { findByEmail } from "./findByEmail.mjs";
 
 // A sign-in problem the visitor should be told about; `code` becomes /login?error=<code>
 export class SignInError extends Error {
@@ -21,7 +23,7 @@ export async function resolveAccount({ currentUserId = null, email, name, emailV
   if (currentUserId) {
     user = await prisma.siteUser.findUnique({ where: { id: currentUserId } });
   } else {
-    user = await prisma.siteUser.findUnique({ where: { email } });
+    user = await findByEmail(email);
     // Linking by email is only safe when the service vouches for the address
     if (user && !emailVerified) throw new SignInError(unverifiedCode);
     if (user && !user.email_verified_at) {
@@ -33,6 +35,8 @@ export async function resolveAccount({ currentUserId = null, email, name, emailV
   }
 
   if (!user) {
+    // The database would count a look-alike as the same address, so its real owner could never sign up
+    if (!isValidEmail(email)) throw new Error("Sign-in refused: the address has letters we do not accept");
     const created = await prisma.siteUser.create({
       data: {
         email,

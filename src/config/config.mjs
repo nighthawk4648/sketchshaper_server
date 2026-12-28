@@ -12,6 +12,7 @@ const {
   PATREON_REDIRECT_URI,
   PATREON_CAMPAIGN_ID,
   FRONTEND_URL,
+  ADMIN_URL,
   BREVO_API_KEY,
   BREVO_LIST_ID,
   MAIL_FROM,
@@ -45,6 +46,8 @@ export const config = {
   patreon_redirect_uri: PATREON_REDIRECT_URI,
   patreon_campaign_id: PATREON_CAMPAIGN_ID,
   frontend_url: FRONTEND_URL,
+  // Where the links in admin emails lead
+  admin_url: (ADMIN_URL || (MODE === "dev" ? "http://localhost:5173" : "https://admin.sketchshaper.com")).replace(/\/+$/, ""),
   brevo_api_key: BREVO_API_KEY,
   // The Brevo contact list that opted-in members are kept in; empty = not configured
   brevo_list_id: Number(BREVO_LIST_ID) || null,

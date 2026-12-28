@@ -37,6 +37,8 @@ export async function removeUploads(names) {
     try {
       const filePath = path.resolve(uploadsDir, name);
       if (!filePath.startsWith(uploadsDir + path.sep)) continue; // never outside uploads/
+      // Another spelling of a name (./a.jpg) would hide that a.jpg is still used
+      if (path.relative(uploadsDir, filePath) !== name) continue;
       if (await isReferenced(name)) continue;
       await fs.promises.unlink(filePath);
     } catch (e) {

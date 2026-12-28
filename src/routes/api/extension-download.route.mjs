@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import extensionDownloadController from '../../modules/extension-download/extension-download.controller.mjs';
 import { verifyAdminAuth } from '../../middlewares/auth/verifyAdminAuth.mjs';
+import { deleteRule, requireArea } from '../../middlewares/auth/adminAccess.mjs';
 
 const extensionDownloadRouter = Router();
 
@@ -17,9 +18,9 @@ extensionDownloadRouter.get('/', extensionDownloadController.getAllDownloadCount
 extensionDownloadRouter.get('/paginated/list', extensionDownloadController.getDownloadCountByPagination);
 
 // Reset download count for an extension (admin only)
-extensionDownloadRouter.put('/reset/:extensionName', verifyAdminAuth, extensionDownloadController.resetDownloadCount);
+extensionDownloadRouter.put('/reset/:extensionName', verifyAdminAuth, requireArea('settings'), extensionDownloadController.resetDownloadCount);
 
 // Delete an extension record (admin only)
-extensionDownloadRouter.delete('/:extensionName', verifyAdminAuth, extensionDownloadController.deleteExtension);
+extensionDownloadRouter.delete('/:extensionName', verifyAdminAuth, requireArea('settings'), deleteRule, extensionDownloadController.deleteExtension);
 
 export default extensionDownloadRouter;

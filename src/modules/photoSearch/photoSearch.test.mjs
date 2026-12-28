@@ -14,7 +14,7 @@ const GUESS = `ps-test-${stamp}`;
 const fakeReq = { ip: "1.1.1.1", get: () => "test" };
 const facts = { guess: GUESS, guess_kind: "missing", margin: 0.05, best_score: 0.8, results: 3, first_sub_category: "Chairs", outcome: "not_in_catalog" };
 
-const admin = await prisma.user.create({ data: { email: `ps-test-${stamp}@example.test`, password: "x" } });
+const admin = await prisma.user.create({ data: { email: `ps-test-${stamp}@example.test`, password: "x", full_access: true } });
 const { token } = await createSession({ kind: "admin", adminId: admin.id, ttlMs: 60_000 }, fakeReq);
 const cookie = `${ADMIN_COOKIE}=${token}`;
 
@@ -145,6 +145,15 @@ test("a search remembers its member; old rows have none; the filter works and a 
   assert.equal(theirs.pagination.total, 1);
   assert.deepEqual(theirs.result[0].member, member);
   for (const bad of ["abc", "0", "99999999999"]) assert.equal((await get(`?member=${bad}`)).pagination.total, 0, bad);
+
+  // Without the Members area: nobody is named, and the member filter is ignored
+  const limited = await prisma.user.create({ data: { email: `ps-test-${stamp}-limited@example.test`, password: "x", areas: "photos" } });
+  t.after(() => prisma.user.delete({ where: { id: limited.id } }));
+  const { token: limitedToken } = await createSession({ kind: "admin", adminId: limited.id, ttlMs: 60_000 }, fakeReq);
+  for (const query of [`?guess=${GUESS3}`, `?guess=${GUESS3}&member=${user.id}`]) {
+    const res = await fetch(`${base}${query}`, { headers: { Cookie: `${ADMIN_COOKIE}=${limitedToken}` } });
+    assert.deepEqual((await res.json()).data.result.map((r) => r.member), [null, null], query);
+  }
 
   await prisma.siteUser.delete({ where: { id: user.id } });
   assert.deepEqual((await get(`?guess=${GUESS3}`)).result.map((r) => r.member), [null, null]);

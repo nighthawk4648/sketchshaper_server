@@ -31,7 +31,8 @@ const cleanupUploadedFile = async (req) => {
 class ContactController {
   createContactMessage = catchError(async (req, res) => {
     // 1. Honeypot Bot Trap: If hidden "website" field is filled, silently discard
-    if (req.body.website && String(req.body.website).trim() !== "") {
+    // Text only: a field named "website[4294967294]" arrives as a list with billions of places
+    if (typeof req.body.website === "string" && req.body.website.trim() !== "") {
       await cleanupUploadedFile(req);
       // Return 201 so bots believe their spam was accepted
       return res
@@ -55,7 +56,8 @@ class ContactController {
         "Name is required and must be 100 characters or fewer.",
       );
     }
-    if (!EMAIL_PATTERN.test(email) || email.length > 254) {
+    // Length first: on a very long text the pattern alone would keep the whole server busy
+    if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
       await cleanupUploadedFile(req);
       return sendClientError(res, "Please provide a valid email address.");
     }
@@ -179,6 +181,7 @@ class ContactController {
       status,
       service_type,
       search: typeof req.query.search === "string" ? req.query.search : "",
+      withMembers: req.admin.areas.includes("members"),
     });
     res
       .status(200)

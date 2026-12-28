@@ -21,11 +21,14 @@ test.after(async () => {
   server.close();
   await prisma.contactMessage.deleteMany({ where: { email } });
   await prisma.siteUser.deleteMany({ where: { email } });
+  await prisma.user.deleteMany({ where: { email } });
   await prisma.$disconnect();
 });
 
-// Multipart, like the real contact form; returns the saved row
+// Multipart, like the real contact form; returns the saved row. Each message comes from its own address
+let sender = 0;
 async function send(headers = {}, extra = {}) {
+  headers = { "cf-connecting-ip": `10.8.0.${++sender}`, ...headers };
   const form = new FormData();
   for (const [k, v] of Object.entries({ name: "Tester", email, message: "Hello there", ...extra })) form.append(k, v);
   const res = await fetch(url, { method: "POST", headers, body: form });
@@ -45,4 +48,16 @@ test("a signed-in PRO member's message is marked with their plan", async () => {
 
 test("a plan sent in the form is ignored", async () => {
   assert.equal((await send({}, { member_plan: "sponsor" })).member_plan, null);
+});
+
+test("the list says something about an account only to an admin who may see members", async () => {
+  const admin = await prisma.user.create({ data: { email, password: "x", areas: "messages" } });
+  const { token } = await createSession({ kind: "admin", adminId: admin.id, ttlMs: 60_000 }, fakeReq);
+  const members = async () => {
+    const res = await fetch(url, { headers: { Cookie: `ss_admin=${token}` } });
+    return (await res.json()).data.result.filter((m) => m.email === email).map((m) => m.member?.email ?? null);
+  };
+  assert.deepEqual(await members(), [null, null, null]);
+  await prisma.user.update({ where: { id: admin.id }, data: { areas: "members,messages" } });
+  assert.deepEqual(await members(), [email, email, email]);
 });

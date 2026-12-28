@@ -18,7 +18,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "text-image-"));
 textImages.dir = path.join(dir, "text"); // not there yet: the upload creates it
 
 const fakeReq = { ip: "1.1.1.1", get: () => "test" };
-const admin = await prisma.user.create({ data: { email: `ti-test-${stamp}@example.test`, password: "x" } });
+const admin = await prisma.user.create({ data: { email: `ti-test-${stamp}@example.test`, password: "x", full_access: true } });
 const { token } = await createSession({ kind: "admin", adminId: admin.id, ttlMs: 60_000 }, fakeReq);
 const cookie = `${ADMIN_COOKIE}=${token}`;
 

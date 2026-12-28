@@ -1,11 +1,11 @@
 import { Router } from "express";
 import polarController from "../../modules/polar/polar.controller.mjs";
 import { requireTrustedOrigin } from "../../middlewares/auth/trustedOrigin.mjs";
-import { clientIp, rateLimiter } from "../../utils/rateLimit.mjs";
+import { rateLimiter, visitor } from "../../utils/rateLimit.mjs";
 
 const polarRouter = Router();
 
-const limit = rateLimiter({ windowMs: 10 * 60 * 1000, max: 20, key: (req) => `polar:${req.path}:${clientIp(req)}` });
+const limit = rateLimiter({ windowMs: 10 * 60 * 1000, max: 20, key: (req) => `polar:${req.path}:${visitor(req)}` });
 
 // Public: is a sale on?
 polarRouter.get("/offer", polarController.offer);

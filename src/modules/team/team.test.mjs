@@ -308,6 +308,17 @@ test("the invitation can be sent again twice a day, only while waiting", async (
   assert.equal(mailTo(email).length, 3);
 });
 
+test("an account that only looks like the invited one has not joined", async () => {
+  const owner = await studio();
+  const email = newEmail();
+  await member({ email: email.replace("@example", "@exámple") });
+  const [row] = (await add(owner, email)).data.members;
+  assert.equal(row.status, "waiting");
+  assert.equal((await call("POST", `/${row.id}/resend`, owner)).status, 200);
+  assert.equal((await call("DELETE", `/${row.id}`, owner)).status, 200);
+  assert.equal(mailTo(email).length, 2, "two invitations, no goodbye");
+});
+
 test("signed out callers and untrusted origins are refused, and nothing changes", async () => {
   const owner = await studio();
   const [row] = (await add(owner, newEmail())).data.members;

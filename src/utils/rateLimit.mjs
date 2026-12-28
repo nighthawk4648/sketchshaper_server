@@ -8,7 +8,8 @@ export function rateLimiter({ windowMs, max, key }) {
   timer.unref();
 
   return (req, res, next) => {
-    const k = key(req);
+    let k = key(req);
+    if (k.length > 300) k = "too long"; // a typed address can be a megabyte long, and keys stay in memory
     const now = Date.now();
     const entry = hits.get(k);
     if (!entry || entry.resetAt <= now) {
@@ -34,3 +35,9 @@ export const clientIp = (req) =>
   req.get("x-forwarded-for")?.split(",")[0].trim() ||
   req.ip ||
   "unknown";
+
+// Who a limit counts: one home gets a whole IPv6 block, so its first four groups are one visitor ("::" stands for groups of zeros)
+export const visitor = (req) => {
+  const ip = clientIp(req);
+  return ip.includes(":") ? ip.split("::")[0].split(":").slice(0, 4).join(":") || ip : ip;
+};

@@ -2,6 +2,7 @@ import { Router } from "express";
 import upload from "../../middlewares/uploads/upload.mjs";
 import chunkUpload from "../../middlewares/uploads/chunkUpload.mjs";
 import { verifyAdminAuth } from "../../middlewares/auth/verifyAdminAuth.mjs";
+import { requireArea } from "../../middlewares/auth/adminAccess.mjs";
 import assetController from "../../modules/asset/asset.controller.mjs";
 
 const assetRouter = Router();
@@ -20,7 +21,7 @@ assetRouter.post("/complete", assetController.completeUpload);
 assetRouter.get("/pages", assetController.getAssetsByPagination);
 
 // Numbers for the admin Assets page (must come before /:id)
-assetRouter.get("/stats", verifyAdminAuth, assetController.getStats);
+assetRouter.get("/stats", verifyAdminAuth, requireArea("catalog"), assetController.getStats);
 
 // Slim list for the website sitemap (must come before /:id)
 assetRouter.get("/sitemap", assetController.getSitemapAssets);

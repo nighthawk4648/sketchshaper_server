@@ -2,17 +2,19 @@ import { prisma } from '../../db/prisma.mjs';
 import isArrayElementExist from '../../utils/isArrayElementExist.mjs';
 import { removeUploads, oldFiles } from '../../utils/uploadFiles.mjs';
 import { sanitizeSlug } from '../../utils/slugHelper.mjs';
+import { plainFields } from '../../utils/plainFields.mjs';
+
+const FIELDS = ['title', 'slug', 'short_description', 'content', 'meta_title', 'meta_description', 'keywords'];
 
 class PageService {
 	async createPage(payload) {
-		const slug = sanitizeSlug(payload.slug, payload.title);
+		const fields = plainFields(payload, FIELDS);
+		const slug = sanitizeSlug(fields.slug, fields.title);
 		if (!slug) {
 			const err = new Error('A valid URL slug with at least one letter or number is required.');
 			err.status = 400;
 			throw err;
 		}
-
-		delete payload.slug;
 
 		const images = {};
 		if (isArrayElementExist(payload.files)) {
@@ -21,12 +23,10 @@ class PageService {
 			});
 		}
 
-		delete payload.files;
-
 		const page = await prisma.page.create({
 			data: {
 				cover: '', // column is required but the admin form has no cover field
-				...payload,
+				...fields,
 				slug,
 				...images,
 			},
@@ -37,17 +37,18 @@ class PageService {
 	}
 
 	async updatePage(id, payload) {
-		if (payload.slug !== undefined) {
-			const slug = sanitizeSlug(payload.slug, payload.title);
-			if (!slug && payload.slug) {
+		const fields = plainFields(payload, FIELDS);
+		if (fields.slug !== undefined) {
+			const slug = sanitizeSlug(fields.slug, fields.title);
+			if (!slug && fields.slug) {
 				const err = new Error('A valid URL slug with at least one letter or number is required.');
 				err.status = 400;
 				throw err;
 			}
 			if (slug) {
-				payload.slug = slug;
+				fields.slug = slug;
 			} else {
-				delete payload.slug;
+				delete fields.slug;
 			}
 		}
 
@@ -58,14 +59,13 @@ class PageService {
 			});
 		}
 
-		delete payload.files;
 		const before = await prisma.page.findUnique({ where: { id: parseInt(id) } });
 		const page = await prisma.page.update({
 			where: {
 				id: parseInt(id),
 			},
 			data: {
-				...payload,
+				...fields,
 				...images,
 			},
 		});

@@ -26,7 +26,7 @@ const otherRows = () =>
   });
 const rowsBefore = await otherRows();
 
-const admin = await prisma.user.create({ data: { email: `${prefix}@example.test`, password: "x" } });
+const admin = await prisma.user.create({ data: { email: `${prefix}@example.test`, password: "x", full_access: true } });
 const session = await createSession(
   { kind: "admin", adminId: admin.id, ttlMs: 10 * 60_000 },
   { ip: "127.0.0.1", get: () => "test" },

@@ -100,10 +100,11 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 50 * 1024 * 1024, // 50MB
+    fileSize: 10 * 1024 * 1024, // 10MB
     files: 1,
     fields: 20,
     fieldSize: 64 * 1024,
+    fieldNestingDepth: 0, // no "name[...]" fields
   },
 });
 
@@ -124,7 +125,7 @@ export const handleContactUpload = (req, res, next) => {
           return res.status(413).json({
             status: "error",
             code: 413,
-            message: "Attached file is too large. Maximum allowed size is 50 MB.",
+            message: "Attached file is too large. Maximum allowed size is 10 MB.",
           });
         }
         return res.status(400).json({
@@ -136,6 +137,7 @@ export const handleContactUpload = (req, res, next) => {
               : err.message || "Error processing uploaded file.",
         });
       }
+      if (err.syscall) return next(err); // the disk failed: its message names server folders
       return res.status(400).json({
         status: "error",
         code: 400,

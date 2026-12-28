@@ -1,6 +1,7 @@
 import { prisma } from "../../db/prisma.mjs";
 import { decryptToken, encryptToken } from "../../utils/tokenCrypto.mjs";
 import { SignInError, resolveAccount } from "../auth/accountLinking.mjs";
+import { findByEmail } from "../auth/findByEmail.mjs";
 import { confirmEmail } from "../auth/confirmEmail.mjs";
 import * as client from "./patreon.client.mjs";
 
@@ -96,7 +97,7 @@ export async function importLegacyUsers() {
     if (await prisma.patreonLink.findUnique({ where: { patreon_id: old.patreon_id } })) continue;
     // Patreon never told us whether this address was verified, so it stays unconfirmed until they sign in again
     const user =
-      (await prisma.siteUser.findUnique({ where: { email } })) ||
+      (await findByEmail(email)) ||
       (await prisma.siteUser.create({ data: { email, name: old.full_name?.slice(0, 100) || null } }));
     if (await prisma.patreonLink.findUnique({ where: { site_user_id: user.id } })) continue;
     await prisma.patreonLink.create({

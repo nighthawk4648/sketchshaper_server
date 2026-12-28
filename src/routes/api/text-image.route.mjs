@@ -4,6 +4,7 @@ import textImageController from "../../modules/textImage/textImage.controller.mj
 import { BAD_PICTURE } from "../../modules/textImage/textImage.service.mjs";
 import { AuthError } from "../../modules/auth/auth.service.mjs";
 import { verifyAdminAuth } from "../../middlewares/auth/verifyAdminAuth.mjs";
+import { requireArea } from "../../middlewares/auth/adminAccess.mjs";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } }).single("image");
 
@@ -20,6 +21,6 @@ const readImage = (req, res, next) =>
 
 const textImageRouter = Router();
 
-textImageRouter.post("/", verifyAdminAuth, readImage, textImageController.create); // auth before the body is read
+textImageRouter.post("/", verifyAdminAuth, requireArea("catalog", "content"), readImage, textImageController.create); // auth before the body is read
 
 export default textImageRouter;

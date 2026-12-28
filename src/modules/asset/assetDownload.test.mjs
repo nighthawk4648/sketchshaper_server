@@ -35,7 +35,7 @@ const vanished = await makeAsset("gone", "free", `sketchshaper-pro/dl-${stamp}-m
 const member = await prisma.siteUser.create({ data: { email: `dl-test-${stamp}@example.test`, access: "pro" } });
 const { token } = await createSession({ kind: "website", siteUserId: member.id, ttlMs: 60_000 }, { ip: "1.1.1.1", get: () => "t" });
 const proCookie = `${SITE_COOKIE}=${token}`;
-const admin = await prisma.user.create({ data: { email: `dl-test-${stamp}@example.test`, password: "unused" } });
+const admin = await prisma.user.create({ data: { email: `dl-test-${stamp}@example.test`, password: "unused", full_access: true } });
 const adminSession = await createSession({ kind: "admin", adminId: admin.id, ttlMs: 60_000 }, { ip: "1.1.1.1", get: () => "t" });
 const adminCookie = `${ADMIN_COOKIE}=${adminSession.token}`;
 
@@ -357,6 +357,16 @@ test("an empty 3D file is refused and the old one stays", async () => {
   const res = await post(`/${pro.id}/initialize`, { totalChunks: 0, totalSize: 0, originalFilename: "empty.skp" });
   assert.equal(res.status, 400);
   assert.ok(fs.existsSync(path.join(dir, `dl-${stamp}-pro.skp`)));
+});
+
+test("upload and delete mistakes reach the admin in their own words, with a 4xx", async () => {
+  const is = async (res, status, message) => assert.deepEqual([res.status, (await res.json()).message], [status, message]);
+  await is(await post("/initialize", {}), 400, "Asset ID is required. Please create the asset first via POST /api/assets");
+  await is(await post("/999999999/initialize", {}), 404, "Asset with ID 999999999 does not exist");
+  await is(await post(`/${pro.id}/initialize`, { originalFilename: "x.exe" }), 400, "Invalid file type. Allowed types: .skp, .zip, .png, .jpeg, .jpg");
+  await is(await post("/complete", { uploadSessionId: "nope" }), 400, "Asset ID is required or upload session not found");
+  await is(await post("/complete", { uploadSessionId: "nope", assetId: 999999999, totalChunks: 1 }), 404, "Asset with ID 999999999 does not exist");
+  await is(await fetch(`${base}/999999999`, { method: "DELETE" }), 404, "Asset not found");
 });
 
 // ---- who downloaded, for the admin's activity view ----

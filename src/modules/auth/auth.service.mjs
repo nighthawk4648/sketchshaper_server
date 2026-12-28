@@ -7,11 +7,12 @@ import * as templates from "../../utils/emailTemplates.mjs";
 import { deleteSiteUserSessions } from "../../utils/session.mjs";
 import { passwordProblem } from "./auth.validation.mjs";
 import { confirmEmail } from "./confirmEmail.mjs";
+import { findByEmail } from "./findByEmail.mjs";
 
 const VERIFY_TTL_MS = 10 * 60 * 1000;
 const RESET_TTL_MS = 60 * 60 * 1000;
 // Compared against when the email is unknown, so a miss takes as long as a hit
-const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
+export const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
 
 // The stored fields for an answer: opt-in date is when they agreed (empty when not); asked_at is when they answered either way
 const optInFields = (optIn) => ({
@@ -74,11 +75,11 @@ export const publicUser = (u) => ({
 
 class AuthService {
   async register({ email, password, name, marketingOptIn = false }) {
-    const existing = await prisma.siteUser.findUnique({ where: { email } });
+    const existing = await findByEmail(email);
     if (existing) {
       // Same answer as a new sign-up; the real owner is told by email
       if (existing.email_verified_at) {
-        await sendQuietly(email, templates.alreadyRegistered());
+        await sendQuietly(existing.email, templates.alreadyRegistered());
       } else {
         // Nobody has proven they own this address yet, so the newest sign-up replaces whatever an
         // earlier one left behind (password, sessions, Patreon link). Otherwise someone could sign up
@@ -90,7 +91,7 @@ class AuthService {
         await deleteSiteUserSessions(existing.id);
         await prisma.patreonLink.deleteMany({ where: { site_user_id: existing.id } });
         const token = await issueToken(existing.id, "verify", VERIFY_TTL_MS);
-        await sendQuietly(email, templates.verifyEmail(token));
+        await sendQuietly(existing.email, templates.verifyEmail(token));
       }
       return;
     }
@@ -98,11 +99,11 @@ class AuthService {
       data: { email, name, password: await bcrypt.hash(password, 10), ...optInFields(marketingOptIn) },
     });
     const token = await issueToken(user.id, "verify", VERIFY_TTL_MS);
-    await sendQuietly(email, templates.verifyEmail(token));
+    await sendQuietly(user.email, templates.verifyEmail(token));
   }
 
   async login({ email, password }) {
-    const user = await prisma.siteUser.findUnique({ where: { email } });
+    const user = await findByEmail(email);
     const ok = await bcrypt.compare(
       typeof password === "string" ? password : "",
       user?.password || DUMMY_HASH,
@@ -151,18 +152,18 @@ class AuthService {
   }
 
   async resendVerification(email) {
-    const user = await prisma.siteUser.findUnique({ where: { email } });
+    const user = await findByEmail(email);
     if (user && !user.email_verified_at) {
       const token = await issueToken(user.id, "verify", VERIFY_TTL_MS);
-      await sendQuietly(email, templates.verifyEmail(token));
+      await sendQuietly(user.email, templates.verifyEmail(token));
     }
   }
 
   async forgotPassword(email) {
-    const user = await prisma.siteUser.findUnique({ where: { email } });
+    const user = await findByEmail(email);
     if (user) {
       const token = await issueToken(user.id, "reset", RESET_TTL_MS);
-      await sendQuietly(email, templates.resetPassword(token));
+      await sendQuietly(user.email, templates.resetPassword(token));
     }
   }
 

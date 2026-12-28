@@ -1,6 +1,9 @@
 import { prisma } from '../../db/prisma.mjs';
 import isArrayElementExist from '../../utils/isArrayElementExist.mjs';
 import { removeUploads, oldFiles } from '../../utils/uploadFiles.mjs';
+import { plainFields } from '../../utils/plainFields.mjs';
+
+const FIELDS = ['name', 'url', 'order'];
 
 class SocialService {
 	async createSocial(payload) {
@@ -19,11 +22,9 @@ class SocialService {
 		// 	}
 		// });
 
-		delete payload.files;
-
 		const social = await prisma.social.create({
 			data: {
-				...payload,
+				...plainFields(payload, FIELDS),
 				...images,
 			},
 		});
@@ -39,15 +40,13 @@ class SocialService {
 			});
 		}
 
-		delete payload.files;
-
 		const before = await prisma.social.findUnique({ where: { id: parseInt(id) } });
 		const social = await prisma.social.update({
 			where: {
 				id: parseInt(id),
 			},
 			data: {
-				...payload,
+				...plainFields(payload, FIELDS),
 				...images,
 			},
 		});

@@ -3,13 +3,17 @@ import { sendQuietly } from "../../utils/sendQuietly.mjs";
 import * as templates from "../../utils/emailTemplates.mjs";
 import { AuthError } from "../auth/auth.service.mjs";
 import { isValidEmail, normalizeEmail } from "../auth/auth.validation.mjs";
+import { findByEmail } from "../auth/findByEmail.mjs";
 import { loadForAccess, ownsStudio } from "../pro/pro.service.mjs";
 
 export const TEAM_SEATS = 5; // the buyer included
 export const LOCK_DAYS = 12; // someone who joined keeps their place this long, so places cannot be passed around
 
 const changeableAt = (row) => new Date(row.added_at.getTime() + LOCK_DAYS * 24 * 60 * 60 * 1000);
-const confirmedAccount = (email) => prisma.siteUser.findFirst({ where: { email, email_verified_at: { not: null } } });
+const confirmedAccount = async (email) => {
+  const user = await findByEmail(email);
+  return user?.email_verified_at ? user : null;
+};
 
 // The signed-in account, only when its own plan is Studio
 export async function studioOwner(siteUserId) {
@@ -38,7 +42,7 @@ export async function listTeam(owner) {
 }
 
 export async function sendInvite(owner, email) {
-  const account = await prisma.siteUser.findUnique({ where: { email } });
+  const account = await findByEmail(email);
   await sendQuietly(email, templates.teamAdded({ ownerName: owner.name, hasAccount: Boolean(account) }));
 }
 

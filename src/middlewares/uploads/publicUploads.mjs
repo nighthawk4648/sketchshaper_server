@@ -16,8 +16,14 @@ export function isPrivateUpload(urlPath) {
 
 const refusePrivate = (req, res, next) => (isPrivateUpload(req.path) ? res.sendStatus(404) : next());
 
+// An uploaded file is never run as a page, so it can't act with an admin's cookie
+const setHeaders = (res) => {
+  res.setHeader("Content-Security-Policy", "sandbox");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+};
+
 // Images stay public; everything else in uploads is served as before
-export const publicUploads = [refusePrivate, express.static("uploads")];
+export const publicUploads = [refusePrivate, express.static("uploads", { setHeaders })];
 
 export const NO_STORE = "no-store, no-cache, must-revalidate, proxy-revalidate";
 export const LONG_CACHE = "public, max-age=31536000, immutable";

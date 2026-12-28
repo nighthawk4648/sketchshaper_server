@@ -66,8 +66,9 @@ class AssetService {
 
     // Validate asset ID is provided
     if (!assetId) {
-      throw new Error(
-        "Asset ID is required. Please create the asset first via POST /api/assets",
+      throw Object.assign(
+        new Error("Asset ID is required. Please create the asset first via POST /api/assets"),
+        { status: 400 },
       );
     }
 
@@ -77,13 +78,14 @@ class AssetService {
     });
 
     if (!asset) {
-      throw new Error(`Asset with ID ${assetId} does not exist`);
+      throw Object.assign(new Error(`Asset with ID ${assetId} does not exist`), { status: 404 });
     }
 
     // Validate file type
     if (!chunkUploadHelper.isValidFileType(originalFilename)) {
-      throw new Error(
-        "Invalid file type. Allowed types: .skp, .zip, .png, .jpeg, .jpg",
+      throw Object.assign(
+        new Error("Invalid file type. Allowed types: .skp, .zip, .png, .jpeg, .jpg"),
+        { status: 400 },
       );
     }
 
@@ -177,7 +179,7 @@ class AssetService {
           totalChunksInt = existingFile.total_chunks;
         }
       } else {
-        throw new Error("Asset ID is required or upload session not found");
+        throw Object.assign(new Error("Asset ID is required or upload session not found"), { status: 400 });
       }
     }
 
@@ -187,7 +189,7 @@ class AssetService {
     });
 
     if (!asset) {
-      throw new Error(`Asset with ID ${finalAssetId} does not exist`);
+      throw Object.assign(new Error(`Asset with ID ${finalAssetId} does not exist`), { status: 404 });
     }
 
     const assetIdInt = parseInt(finalAssetId);
@@ -317,7 +319,7 @@ class AssetService {
     const asset = await prisma.asset.update({
       where: { id: parseInt(id) },
       data: {
-        cover: images.cover || payload.cover,
+        cover: images.cover,
       },
     });
     await removeUploads(oldFiles("asset", before, asset));
@@ -436,7 +438,7 @@ class AssetService {
       data: {
         name: payload.name,
         slug,
-        cover: cover.cover || payload.cover || "",
+        cover: cover.cover || "",
         cover_alt: coverAlt,
         resolution: payload.resolution || "",
         size: payload.size || "", // default to "" if not provided (auto-set later by upload)
@@ -938,7 +940,7 @@ class AssetService {
     });
 
     if (!asset) {
-      throw new Error("Asset not found");
+      throw Object.assign(new Error("Asset not found"), { status: 404 });
     }
 
     // Cascades to AssetFile and AssetImage rows; their files go after the rows are gone

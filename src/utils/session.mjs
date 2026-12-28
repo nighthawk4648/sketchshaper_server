@@ -58,7 +58,7 @@ export async function findSession(token, kind) {
   const session = await prisma.session.findUnique({
     where: { token_hash: hashToken(token) },
     include: {
-      admin: { select: { id: true, email: true } },
+      admin: { select: { id: true, email: true, name: true, full_access: true, areas: true, can_delete: true, last_seen_at: true } },
       site_user: { select: { id: true, email: true, name: true, email_verified_at: true, password: true, marketing_opt_in: true, marketing_asked_at: true } },
     },
   });

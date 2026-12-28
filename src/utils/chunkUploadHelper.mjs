@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { pipeline } from "stream/promises";
 import { promisify } from "util";
 
 const mkdir = promisify(fs.mkdir);
@@ -37,6 +38,10 @@ class ChunkUploadHelper {
    * Get the temporary directory path for a specific upload session
    */
   getSessionDir(sessionId) {
+    // The id becomes a folder name: "../sketchshaper-pro" would have emptied the models folder
+    if (typeof sessionId !== "string" || !/^[0-9a-f]{32}$/.test(sessionId)) {
+      throw Object.assign(new Error("This upload was not found. Please start it again."), { status: 400 });
+    }
     return path.join(this.tempDir, sessionId);
   }
 
@@ -94,62 +99,38 @@ class ChunkUploadHelper {
    * Merge all chunks into a single file
    */
   async mergeChunks(sessionId, totalChunks, originalFilename) {
+    this.getSessionDir(sessionId); // refuse a bad id before the final file is opened
     const safeFilename = path
       .basename(originalFilename || "model.skp")
       .replace(/[^a-zA-Z0-9._-]/g, "_");
     const finalFilename = `${Date.now()}-${safeFilename}`;
     const finalPath = path.join(this.finalDir, finalFilename);
 
-    // Create write stream for the final file
-    const writeStream = fs.createWriteStream(finalPath);
+    const getChunkPath = (i) => this.getChunkPath(sessionId, i);
 
-    return new Promise(async (resolve, reject) => {
-      try {
-        for (let i = 0; i < totalChunks; i++) {
-          const chunkPath = this.getChunkPath(sessionId, i);
-
-          // Check if chunk exists
-          try {
-            await stat(chunkPath);
-          } catch (error) {
-            throw new Error(`Missing chunk ${i}`);
-          }
-
-          // Read chunk data
-          const chunkData = fs.readFileSync(chunkPath);
-
-          // Write chunk and handle backpressure
-          const canContinue = writeStream.write(chunkData);
-          if (!canContinue) {
-            // Wait for drain event before continuing to prevent data loss
-            await new Promise((resolveDrain) =>
-              writeStream.once("drain", resolveDrain),
-            );
-          }
-        }
-
-        writeStream.end();
-        writeStream.on("finish", async () => {
-          // Get the actual file size
-          const fileStats = await stat(finalPath);
-
-          // Clean up temporary chunks
-          await this.cleanupSession(sessionId);
-          resolve({
-            filename: finalFilename,
-            path: finalPath,
-            relativePath: `sketchshaper-pro/${finalFilename}`,
-            size: fileStats.size,
-          });
+    async function* pieces() {
+      for (let i = 0; i < totalChunks; i++) {
+        yield await fs.promises.readFile(getChunkPath(i)).catch((error) => {
+          throw error.code === "ENOENT" ? Object.assign(new Error(`Missing chunk ${i}`), { status: 400 }) : error;
         });
-
-        writeStream.on("error", (error) => {
-          reject(error);
-        });
-      } catch (error) {
-        reject(error);
       }
-    });
+    }
+
+    try {
+      await pipeline(pieces, fs.createWriteStream(finalPath));
+    } catch (error) {
+      await fs.promises.rm(finalPath, { force: true }); // no half file stays behind
+      throw error;
+    }
+
+    const { size } = await stat(finalPath);
+    await this.cleanupSession(sessionId);
+    return {
+      filename: finalFilename,
+      path: finalPath,
+      relativePath: `sketchshaper-pro/${finalFilename}`,
+      size,
+    };
   }
 
   /**

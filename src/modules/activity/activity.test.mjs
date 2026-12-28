@@ -112,7 +112,7 @@ const sell = () => {
   resetPolarData();
 };
 
-const admin = await prisma.user.create({ data: { email: mail("admin"), password: "x" } });
+const admin = await prisma.user.create({ data: { email: mail("admin"), password: "x", full_access: true } });
 const { token: adminToken } = await createSession({ kind: "admin", adminId: admin.id, ttlMs: 60_000 }, { ip: "1.1.1.1", get: () => "t" });
 
 const app = express();
@@ -130,6 +130,7 @@ test.after(async () => {
   await prisma.category.delete({ where: { id: category.id } });
   await prisma.siteUser.deleteMany({ where: { id: { in: users } } }); // sessions, downloads and search uses cascade
   await prisma.user.delete({ where: { id: admin.id } });
+  await prisma.adminLog.deleteMany({ where: { admin_name: mail("admin") } });
   await prisma.$disconnect();
 });
 

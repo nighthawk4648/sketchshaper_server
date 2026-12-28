@@ -16,6 +16,8 @@ import { startSearchIndexing } from "./modules/search/search.indexer.mjs";
 import { startPhotoSearchPurge } from "./modules/photoSearch/photoSearch.service.mjs";
 import { startTextImageCleanup } from "./modules/textImage/textImage.service.mjs";
 import { startDownloadPurge } from "./modules/activity/downloads.mjs";
+import { startAdminLogPurge } from "./modules/admin/adminLog.mjs";
+import { cleanStop } from "./utils/cleanStop.mjs";
 
 // Fix for BigInt serialization
 BigInt.prototype.toJSON = function () {
@@ -23,12 +25,21 @@ BigInt.prototype.toJSON = function () {
 };
 
 const app = express();
+const { countWrites, stop } = cleanStop();
 
 // Middleware
-app.use(express.json({ limit: "50mb", verify: keepWebhookBody }));
-app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+// Before the body parsers, so a refused request still gets its CORS headers and a log line
 app.use(cors(corsPolicy));
 app.use(morgan("dev"));
+app.use(countWrites);
+// Small on purpose: files do not go through these, they are read after the sign-in check
+app.use(express.json({ limit: "1mb", verify: keepWebhookBody }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+// Express leaves the body undefined when nothing readable was sent; then the routes can say what is missing
+app.use((req, res, next) => {
+  req.body ??= {};
+  next();
+});
 app.use(softNotFound);
 app.use(cleanupFailedUploads);
 
@@ -68,4 +79,10 @@ app.listen(config.port, () => {
   startPhotoSearchPurge();
   startTextImageCleanup();
   startDownloadPurge();
+  startAdminLogPurge();
 });
+
+// pm2 restart and Ctrl+C: running saves finish first
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => stop().then(() => process.exit(0)));
+}

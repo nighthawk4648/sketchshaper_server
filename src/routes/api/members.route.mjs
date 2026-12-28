@@ -1,9 +1,11 @@
 import { Router } from "express";
 import membersController from "../../modules/members/members.controller.mjs";
 import { verifyAdminAuth } from "../../middlewares/auth/verifyAdminAuth.mjs";
+import { deleteRule, requireArea } from "../../middlewares/auth/adminAccess.mjs";
+import { history } from "../../modules/admin/logWrites.mjs";
 
 const membersRouter = Router();
-membersRouter.use(verifyAdminAuth);
+membersRouter.use(verifyAdminAuth, requireArea("members"), deleteRule, history.members);
 
 membersRouter.get("/", membersController.list);
 membersRouter.get("/stats", membersController.stats);

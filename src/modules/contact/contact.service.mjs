@@ -9,7 +9,8 @@ class ContactService {
     });
   }
 
-  async getContactMessages({ page, limit, status, service_type, search }) {
+  // Without `withMembers` no account is named; the sender's plan stays, it belongs to the message
+  async getContactMessages({ page, limit, status, service_type, search, withMembers = true }) {
     const where = buildContactWhere({ status, service_type, search });
     // Status counts follow the service and search filters but not the status tab itself
     const countWhere = buildContactWhere({ service_type, search });
@@ -27,7 +28,7 @@ class ContactService {
     for (const g of grouped) if (g.status in counts) counts[g.status] = g._count._all;
 
     // The form accepts any address, so this says the email has an account, not who wrote the message
-    const members = await membersByEmail(result.map((m) => m.email));
+    const members = await membersByEmail(withMembers ? result.map((m) => m.email) : []);
 
     return {
       result: result.map((m) => ({ ...m, member: members.get(m.email.toLowerCase()) ?? null })),

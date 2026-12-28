@@ -1,10 +1,10 @@
 import { Router } from "express";
 import extensionController from "../../modules/extension/extension.controller.mjs";
 import { requireTrustedOrigin } from "../../middlewares/auth/trustedOrigin.mjs";
-import { clientIp, rateLimiter } from "../../utils/rateLimit.mjs";
+import { rateLimiter, visitor } from "../../utils/rateLimit.mjs";
 
 const TEN_MIN = 10 * 60 * 1000;
-const byIp = (name) => (req) => `extension:${name}:${clientIp(req)}`;
+const byIp = (name) => (req) => `extension:${name}:${visitor(req)}`;
 
 const extensionRouter = Router();
 

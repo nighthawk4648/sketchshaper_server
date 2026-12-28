@@ -4,6 +4,7 @@ import express from "express";
 import bcrypt from "bcrypt";
 import { prisma } from "../../db/prisma.mjs";
 import authRouter from "../../routes/api/auth.route.mjs";
+import authService from "./auth.service.mjs";
 import globalErrorHandler from "../../middlewares/errors/globalErrorHandler.mjs";
 import { requireAdminForWrites } from "../../middlewares/auth/requireAdminForWrites.mjs";
 import { isTrustedSiteOrigin } from "../../middlewares/auth/trustedOrigin.mjs";
@@ -429,6 +430,24 @@ test("change-password on an account without a password points to the email link"
   const res = await post("/auth/change-password", { currentPassword: "x", newPassword: PASSWORD }, { ...IP, Cookie: cookie });
   assert.equal(res.status, 400);
   assert.match((await res.json()).message, /no password yet/);
+});
+
+test("a look-alike address gets no mail and no sign-in, even with the right password", async () => {
+  const IP9 = { "cf-connecting-ip": "10.9.9.9" };
+  const email = mail("lookalike");
+  await prisma.siteUser.create({ data: { email, password: await bcrypt.hash(PASSWORD, 10) } });
+  for (const fake of [email.replace("@example", "@exámple"), email.replace("auth-", "ａuth-")]) {
+    // the database itself reads it as the member's address, which is what made this a hole
+    assert.ok(await prisma.siteUser.findUnique({ where: { email: fake } }));
+    const last = devOutbox.at(-1);
+    assert.equal((await post("/auth/forgot-password", { email: fake }, IP9)).status, 400);
+    await authService.forgotPassword(fake);
+    await authService.resendVerification(fake);
+    assert.equal(devOutbox.at(-1), last, "no mail to anyone");
+    assert.equal((await post("/auth/login", { email: fake, password: PASSWORD }, IP9)).status, 401);
+  }
+  assert.equal(await prisma.emailToken.count({ where: { site_user: { email } } }), 0);
+  assert.equal((await post("/auth/login", { email, password: PASSWORD }, IP9)).status, 200);
 });
 
 test("writes from other websites are refused in production", () => {

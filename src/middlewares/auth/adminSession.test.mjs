@@ -6,6 +6,7 @@ import jwt from "jsonwebtoken";
 import { config } from "../../config/config.mjs";
 import { prisma } from "../../db/prisma.mjs";
 import adminRouter from "../../routes/api/admin.route.mjs";
+import globalErrorHandler from "../errors/globalErrorHandler.mjs";
 import { requireAdminForWrites } from "./requireAdminForWrites.mjs";
 import { isTrustedAdminOrigin } from "./verifyAdminAuth.mjs";
 import { ADMIN_COOKIE, createSession } from "../../utils/session.mjs";
@@ -21,12 +22,14 @@ const app = express();
 app.use(express.json());
 app.use("/api/admins", adminRouter);
 app.post("/api/thing", requireAdminForWrites, (req, res) => res.json({ admin: req.admin }));
+app.use(globalErrorHandler);
 const server = app.listen(0);
 const base = `http://127.0.0.1:${server.address().port}/api`;
 
 test.after(async () => {
   server.close();
   await prisma.user.delete({ where: { id: admin.id } });
+  await prisma.adminLog.deleteMany({ where: { admin_name: email } }); // the sign-ins
   await prisma.$disconnect();
 });
 
@@ -55,7 +58,7 @@ test("login sets an HttpOnly session cookie and returns no token", async () => {
 
 test("a wrong password gets no session", async () => {
   const res = await login("wrong");
-  assert.notEqual(res.status, 200);
+  assert.equal(res.status, 401);
   assert.equal(cookieFrom(res), undefined);
 });
 
@@ -68,6 +71,21 @@ test("the session cookie allows admin writes, and logout ends it on the server",
   const out = await fetch(`${base}/admins/logout`, { method: "POST", headers: { Cookie: cookie } });
   assert.equal(out.status, 200);
   assert.equal((await write({ Cookie: cookie })).status, 401);
+});
+
+test("a database failure during the sign-in check reaches the error handler, with a ref for the log", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  const { findUnique } = prisma.session;
+  t.after(() => (prisma.session.findUnique = findUnique));
+  prisma.session.findUnique = async () => {
+    throw new Error("database is away");
+  };
+  const res = await write({ Cookie: `${ADMIN_COOKIE}=anything` });
+  assert.equal(res.status, 500);
+  const body = await res.json();
+  assert.equal(body.message, "Something went wrong on our server.");
+  assert.ok(body.ref);
+  assert.equal(logged.mock.callCount(), 1);
 });
 
 test("no cookie, or any Bearer token (the old hole), is refused for admin writes", async () => {

@@ -26,14 +26,15 @@ export async function recordPhotoSearch({ buffer, area, siteUserId, ...facts }) 
 // Newest first; never selects the pictures
 const OUTCOMES = ["results", "not_in_catalog", "no_match"];
 
-export async function listPhotoSearches({ page = 1, limit = 20, guess = "", outcome = "", member = "" } = {}) {
+// Without `withMembers` nobody is named and the member filter is ignored
+export async function listPhotoSearches({ page = 1, limit = 20, guess = "", outcome = "", member = "" } = {}, { withMembers = true } = {}) {
   // The same 30-day window as the stats
   const where = {
     created_at: { gte: purgeBefore() },
     ...(guess && { guess: String(guess) }),
     ...(OUTCOMES.includes(outcome) && { outcome }),
     // Anything that is not an id matches nobody, rather than showing everyone's searches
-    ...(member && { site_user_id: /^\d{1,9}$/.test(member) ? Number(member) : 0 }),
+    ...(withMembers && member && { site_user_id: /^\d{1,9}$/.test(member) ? Number(member) : 0 }),
   };
   const take = Math.min(Math.max(parseInt(limit) || 20, 1), 100);
   const safePage = Math.max(parseInt(page) || 1, 1);
@@ -48,7 +49,7 @@ export async function listPhotoSearches({ page = 1, limit = 20, guess = "", outc
     }),
     prisma.photoSearch.count({ where }),
   ]);
-  const result = rows.map(({ site_user, ...row }) => ({ ...row, member: site_user }));
+  const result = rows.map(({ site_user, ...row }) => ({ ...row, member: withMembers ? site_user : null }));
   return { result, pagination: { total, totalPages: Math.ceil(total / take) || 1, currentPage: safePage, limit: take } };
 }
 

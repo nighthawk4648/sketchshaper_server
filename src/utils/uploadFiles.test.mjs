@@ -31,7 +31,7 @@ test("an upload a row still uses is kept", async (t) => {
     await prisma.gallery.delete({ where: { id: row.id } });
     fs.rmSync(path.join(uploads, name), { force: true });
   });
-  await removeUploads([name]);
+  await removeUploads([name, `./${name}`, `x/../${name}`]);
   assert.equal(exists(name), true);
 });
 

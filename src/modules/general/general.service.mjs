@@ -1,6 +1,11 @@
 import { prisma } from '../../db/prisma.mjs';
 import isArrayElementExist from '../../utils/isArrayElementExist.mjs';
 import { removeUploads, oldFiles } from '../../utils/uploadFiles.mjs';
+import { plainFields } from '../../utils/plainFields.mjs';
+
+const SETTING_FIELDS = [
+	'site_name', 'site_description', 'site_email', 'site_phone', 'site_address', 'site_footer',
+];
 
 class GeneralService {
 	async upsertAboutUs(payload) {
@@ -11,16 +16,13 @@ class GeneralService {
 			});
 		}
 
-		delete payload.files;
-		delete payload.slug;
-
 		const existingAboutUs = await prisma.aboutUs.findUnique({
 			where: {
 				slug: 'about-us'
 			}
 		});
 
-		const coverValue = images.cover || payload.cover || existingAboutUs?.cover || "";
+		const coverValue = images.cover || existingAboutUs?.cover || "";
 
 		const updateData = {};
 		if (payload.title !== undefined) updateData.title = payload.title;
@@ -78,21 +80,18 @@ class GeneralService {
 		// 	{ new: true, upsert: true }
 		// );
 
-
-		delete payload.files;
-		delete payload.slug;
-
+		const fields = plainFields(payload, SETTING_FIELDS);
 		const before = await prisma.setting.findUnique({ where: { slug: 'settings' } });
 		const settings = await prisma.setting.upsert({
 			where: {
 				slug: 'settings'
 			},
 			update: {
-				...payload,
+				...fields,
 				...images
 			},
 			create: {
-				...payload,
+				...fields,
 				...images,
 				slug: 'settings'
 			}

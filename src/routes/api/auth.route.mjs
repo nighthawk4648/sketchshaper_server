@@ -1,11 +1,11 @@
 import { Router } from "express";
 import authController from "../../modules/auth/auth.controller.mjs";
 import { requireTrustedOrigin } from "../../middlewares/auth/trustedOrigin.mjs";
-import { clientIp, rateLimiter } from "../../utils/rateLimit.mjs";
+import { rateLimiter, visitor } from "../../utils/rateLimit.mjs";
 import { normalizeEmail } from "../../modules/auth/auth.validation.mjs";
 
 const MIN = 60 * 1000;
-const byIp = (name) => (req) => `${name}:${clientIp(req)}`;
+const byIp = (name) => (req) => `${name}:${visitor(req)}`;
 const byEmail = (name) => (req) => `${name}:${normalizeEmail(req.body?.email)}`;
 
 const authRouter = Router();

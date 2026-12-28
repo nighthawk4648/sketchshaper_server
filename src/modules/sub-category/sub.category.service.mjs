@@ -2,11 +2,14 @@ import { prisma } from "../../db/prisma.mjs";
 import isArrayElementExist from "../../utils/isArrayElementExist.mjs";
 import { sanitizeSlug } from "../../utils/slugHelper.mjs";
 import { removeUploads, oldFiles, assetFiles } from "../../utils/uploadFiles.mjs";
+import { plainFields } from "../../utils/plainFields.mjs";
+
+const FIELDS = ["name", "slug", "short_description", "meta_title", "meta_description", "keywords"];
 
 class SubCategoryService {
   async createSubCategory(payload) {
-    const slug = sanitizeSlug(payload.slug, payload.name);
-    delete payload.slug;
+    const fields = plainFields(payload, FIELDS);
+    const slug = sanitizeSlug(fields.slug, fields.name);
 
     const images = {};
     if (isArrayElementExist(payload.files)) {
@@ -15,11 +18,9 @@ class SubCategoryService {
       });
     }
 
-    delete payload.files;
-
     const subCategory = await prisma.subCategory.create({
       data: {
-        ...payload,
+        ...fields,
         slug,
         category_id: parseInt(payload.category_id),
         ...images,
@@ -30,8 +31,9 @@ class SubCategoryService {
   }
 
   async updateSubCategory(id, payload) {
-    if (payload.slug !== undefined) {
-      payload.slug = sanitizeSlug(payload.slug, payload.name);
+    const fields = plainFields(payload, FIELDS);
+    if (fields.slug !== undefined) {
+      fields.slug = sanitizeSlug(fields.slug, fields.name);
     }
 
     const images = {};
@@ -48,16 +50,13 @@ class SubCategoryService {
         ? parseInt(payload.category_id)
         : undefined;
 
-    delete payload.category_id;
-    delete payload.files;
-
     const before = await prisma.subCategory.findUnique({ where: { id: parseInt(id) } });
     const subCategory = await prisma.subCategory.update({
       where: {
         id: parseInt(id),
       },
       data: {
-        ...payload,
+        ...fields,
         ...(categoryId !== undefined &&
           !isNaN(categoryId) && { category_id: categoryId }),
         ...images,

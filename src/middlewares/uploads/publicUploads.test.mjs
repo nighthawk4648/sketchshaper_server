@@ -53,6 +53,21 @@ test("images in uploads stay public", async () => {
   assert.equal(await statusOf(ours, `/api/uploads/${image}`), 200);
 });
 
+test("an uploaded file is never run as a page: sandboxed, and its type is not guessed", async () => {
+  const page = `pu-${stamp}.html`;
+  fs.writeFileSync(path.join("uploads", page), "<script>alert(1)</script>");
+  try {
+    for (const file of [image, page]) {
+      const res = await fetch(`http://127.0.0.1:${ours.address().port}/api/uploads/${file}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("content-security-policy"), "sandbox", file);
+      assert.equal(res.headers.get("x-content-type-options"), "nosniff", file);
+    }
+  } finally {
+    fs.rmSync(path.join("uploads", page), { force: true });
+  }
+});
+
 test("model files and upload pieces are refused, however the address is written", async () => {
   for (const p of tricks) assert.equal(await statusOf(ours, p), 404, p);
   assert.equal(await statusOf(ours, `/api/uploads/${image}%E0%A4`), 404, "undecodable address");

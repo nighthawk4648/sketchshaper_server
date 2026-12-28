@@ -14,12 +14,48 @@ datasource db {
 
 // Admin accounts (the dashboard). Site visitors will get their own table.
 model User {
-  id         Int       @id @default(autoincrement())
-  email      String    @unique(map: "email_UNIQUE")
-  password   String
-  created_at DateTime  @default(now())
-  updated_at DateTime  @updatedAt
-  sessions   Session[]
+  id           Int          @id @default(autoincrement())
+  email        String       @unique(map: "email_UNIQUE")
+  name         String?      @db.VarChar(100)
+  password     String? // empty until an invited person chooses one
+  full_access  Boolean      @default(false) // everything, including accounts
+  areas        String       @default("") @db.VarChar(100) // comma-separated keys, see modules/admin/access.mjs
+  can_delete   Boolean      @default(false)
+  last_seen_at DateTime?
+  created_at   DateTime     @default(now())
+  updated_at   DateTime     @updatedAt
+  sessions     Session[]
+  tokens       AdminToken[]
+  logs         AdminLog[]
+}
+
+// One-time admin links sent by email. Only a hash is stored.
+model AdminToken {
+  id         Int      @id @default(autoincrement())
+  token_hash String   @unique @db.Char(64)
+  type       String   @db.VarChar(20) // invite | reset
+  admin_id   Int
+  admin      User     @relation(fields: [admin_id], references: [id], onDelete: Cascade)
+  expires_at DateTime
+  created_at DateTime @default(now())
+
+  @@index([admin_id])
+}
+
+// Who did what in the admin panel. Purged after 1 year.
+model AdminLog {
+  id         Int      @id @default(autoincrement())
+  admin_id   Int?
+  admin      User?    @relation(fields: [admin_id], references: [id], onDelete: SetNull)
+  admin_name String   @db.VarChar(254) // name or email at that moment, so it survives a deleted account
+  action     String   @db.VarChar(20) // added | changed | deleted | signed_in
+  item       String   @default("") @db.VarChar(255)
+  item_id    Int?
+  place      String   @db.VarChar(100)
+  created_at DateTime @default(now())
+
+  @@index([created_at])
+  @@index([admin_id, created_at])
 }
 
 // One row per signed-in browser or device. The cookie holds a random token; only its hash is stored.

@@ -5,7 +5,9 @@ import * as service from "./photoSearch.service.mjs";
 const ok = (res, message, data) => res.status(200).json(responseHandler(200, message, data));
 
 class PhotoSearchController {
-  list = catchError(async (req, res) => ok(res, "Photo searches retrieved", await service.listPhotoSearches(req.query)));
+  list = catchError(async (req, res) =>
+    ok(res, "Photo searches retrieved", await service.listPhotoSearches(req.query, { withMembers: req.admin.areas.includes("members") })),
+  );
 
   stats = catchError(async (req, res) => ok(res, "Photo search stats retrieved", await service.photoSearchStats()));
 

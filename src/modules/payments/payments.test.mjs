@@ -23,7 +23,7 @@ const fakeReq = { ip: "1.1.1.1", get: () => "test" };
 const realNow = Date.now;
 config.polar_offer = {}; // the local settings may have a sale on
 
-const admin = await prisma.user.create({ data: { email: mail("admin"), password: "x" } });
+const admin = await prisma.user.create({ data: { email: mail("admin"), password: "x", full_access: true } });
 const { token: adminToken } = await createSession({ kind: "admin", adminId: admin.id, ttlMs: 60_000 }, fakeReq);
 const adminCookie = `${ADMIN_COOKIE}=${adminToken}`;
 const buyer = await prisma.siteUser.create({ data: { email: mail("buyer"), name: "Database Name", access_note: "keep me" } });
@@ -49,6 +49,7 @@ test.after(async () => {
   await prisma.manualPayment.deleteMany({ where: { id: manual.id } }); // payments protect their account, so it goes first
   await prisma.siteUser.deleteMany({ where: { id: { in: [buyer.id, looker.id] } } });
   await prisma.user.delete({ where: { id: admin.id } });
+  await prisma.adminLog.deleteMany({ where: { admin_name: mail("admin") } });
   await prisma.$disconnect();
 });
 

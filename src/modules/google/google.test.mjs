@@ -133,6 +133,26 @@ test("a Google email that Google itself does not vouch for never takes over an a
   assert.equal((await prisma.siteUser.findUnique({ where: { id: existing.id } })).google_id, null);
 });
 
+test("a verified Google address that only looks like a member's does not open or change that account", async () => {
+  const email = mail("lookalike");
+  // unconfirmed: a match would wipe the password and attach the Google account
+  const member = await prisma.siteUser.create({ data: { email, password: "$2b$10$x" } });
+  for (const fake of [email.replace("@example", "@exámple"), email.replace("g-test", "ｇ-test")]) {
+    const { location, session } = await browserLogin(person({ email: fake }));
+    assert.equal(location, "http://site.test/login?error=google_failed");
+    assert.equal(session, undefined);
+  }
+  assert.deepEqual(await prisma.siteUser.findUnique({ where: { id: member.id } }), member);
+});
+
+test("a look-alike address gets no account, or its real owner could never sign up", async () => {
+  const email = mail("not-yet-here");
+  const { location, session } = await browserLogin(person({ email: email.replace("@example", "@exámple") }));
+  assert.equal(location, "http://site.test/login?error=google_failed");
+  assert.equal(session, undefined);
+  assert.equal(await prisma.siteUser.count({ where: { email } }), 0);
+});
+
 test("someone already signed in can connect Google; a Google already used by someone else is refused", async () => {
   const mine = await prisma.siteUser.create({ data: { email: mail("mine"), email_verified_at: new Date() } });
   const { token } = await createSession({ kind: "website", siteUserId: mine.id, ttlMs: 60_000 }, fakeReq);
