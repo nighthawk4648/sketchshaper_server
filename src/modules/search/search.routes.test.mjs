@@ -29,6 +29,7 @@ const { toAssetDocument, groupDocuments } = await import("./search.documents.mjs
 const { withVectors } = await import("./image.vectors.mjs");
 const { prisma } = await import("../../db/prisma.mjs");
 const { createSession } = await import("../../utils/session.mjs");
+const { config } = await import("../../config/config.mjs");
 
 const app = express();
 app.use("/api", searchRouter);
@@ -165,4 +166,22 @@ test("the SketchUp extension searches by photo with its own key, within the same
   await prisma.imageSearchUse.createMany({ data: Array.from({ length: 9 }, () => ({ site_user_id: id })) });
   assert.equal((await postImage(cookie)).status, 429); // the extension's search was the tenth
   assert.equal((await post(token)).status, 429);
+});
+
+test("photo search takes the extension's key from any Origin, but a cookie only from the website", async (t) => {
+  const mode = config.mode;
+  config.mode = "prod"; // dev trusts every origin
+  t.after(() => (config.mode = mode));
+  const { id, cookie } = await signedIn("origin");
+  const { token } = await createSession({ kind: "extension", siteUserId: id, ttlMs: 60_000 }, fakeReq);
+  const status = async (Origin, headers) =>
+    (await fetch(`${base}/search/image`, { method: "POST", headers: { "Content-Type": "image/jpeg", Origin, ...headers }, body: Buffer.from(JPEG) })).status;
+
+  for (const origin of ["null", "file://", "https://evil.test"]) {
+    assert.equal(await status(origin, { Authorization: `Bearer ${token}` }), 200, origin);
+    assert.equal(await status(origin, { Cookie: cookie }), 403, origin);
+    assert.equal(await status(origin, { Cookie: cookie, Authorization: "Bearer made-up" }), 401, origin); // the cookie is not used instead
+    assert.equal(await status(origin, { Cookie: cookie, Authorization: "Bearer" }), 403, origin); // no key, so the origin still counts
+  }
+  assert.equal(await status("https://www.sketchshaper.com", { Cookie: cookie }), 200);
 });
