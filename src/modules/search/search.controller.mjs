@@ -4,8 +4,7 @@ import { parseCatalogQuery } from "./search.query.mjs";
 import { catalogSearch, imageSearch, suggest } from "./search.service.mjs";
 import { imageKind } from "./image.search.mjs";
 import { recordPhotoSearch } from "../photoSearch/photoSearch.service.mjs";
-import { findSession, readCookie, SITE_COOKIE } from "../../utils/session.mjs";
-import { proStatus } from "../pro/pro.service.mjs";
+import { downloader, proStatus } from "../pro/pro.service.mjs";
 import { hasSearchLeft, recordSearch } from "./image.quota.mjs";
 
 const fail = (res, statusCode, message) => res.status(statusCode).json({ statusCode, status: "error", message });
@@ -28,10 +27,9 @@ class SearchController {
     res.status(200).json(responseHandler(200, "Suggestions retrieved successfully", data));
   });
 
-  // Signed-in accounts only, within the plan's limit. Runs before the upload is read.
+  // Signed-in accounts only (the website's cookie or the SketchUp extension's key), within the plan's limit. Runs before the upload is read.
   imageGate = catchError(async (req, res, next) => {
-    const session = await findSession(readCookie(req, SITE_COOKIE), "website");
-    const userId = session?.site_user_id;
+    const userId = (await downloader(req))?.siteUserId;
     if (!userId) return fail(res, 401, "Sign in to search by image.");
     if (!(await hasSearchLeft(userId, (await proStatus(userId)).plan))) {
       return fail(res, 429, "You've reached your image search limit for now. Try again later, or upgrade for more.");

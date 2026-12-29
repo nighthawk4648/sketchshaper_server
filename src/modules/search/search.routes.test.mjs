@@ -150,3 +150,19 @@ test("a photo search is logged with the member who made it", async (t) => {
   for (let i = 0; i < 100 && !(await logged()); i++) await new Promise((r) => setTimeout(r, 20)); // written just after the answer
   assert.equal(await logged(), 1);
 });
+
+test("the SketchUp extension searches by photo with its own key, within the same limit as the website", async () => {
+  const { id, cookie } = await signedIn("extension");
+  const { token } = await createSession({ kind: "extension", siteUserId: id, ttlMs: 60_000 }, fakeReq);
+  const post = (key) =>
+    fetch(`${base}/search/image`, { method: "POST", headers: { "Content-Type": "image/jpeg", Authorization: `Bearer ${key}` }, body: Buffer.from(JPEG) });
+
+  assert.equal((await post("not-a-key")).status, 401);
+  assert.equal((await post(cookie.split("=")[1])).status, 401); // a website session is not an extension key
+  assert.equal((await post(token)).status, 200);
+  for (let i = 0; i < 50 && !(await uses(id)); i++) await new Promise((r) => setTimeout(r, 20)); // the row is written just after the answer
+
+  await prisma.imageSearchUse.createMany({ data: Array.from({ length: 9 }, () => ({ site_user_id: id })) });
+  assert.equal((await postImage(cookie)).status, 429); // the extension's search was the tenth
+  assert.equal((await post(token)).status, 429);
+});
