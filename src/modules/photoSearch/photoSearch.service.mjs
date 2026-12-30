@@ -2,10 +2,13 @@ import sharp from "sharp";
 import { prisma } from "../../db/prisma.mjs";
 import { AuthError } from "../auth/auth.service.mjs";
 import { countsByDay, fillDownloadDays } from "../asset/downloadDays.mjs";
+import { countDay } from "../dashboard/record.mjs";
 
 const KEEP_DAYS = 30;
 const THUMB_SIZE = 200;
 const DAY = 24 * 60 * 60 * 1000;
+// Guesses that name a thing we have or could make; "off" is a person, a street and so on
+const SUBJECTS = ["have", "missing"];
 
 // Rows created before this are deleted
 export const purgeBefore = (now = new Date()) => new Date(now.getTime() - KEEP_DAYS * DAY);
@@ -18,6 +21,10 @@ export async function recordPhotoSearch({ buffer, area, siteUserId, ...facts }) 
       .webp({ quality: 70 })
       .toBuffer();
     await prisma.photoSearch.create({ data: { ...facts, area, thumb, site_user_id: siteUserId } });
+    if (SUBJECTS.includes(facts.guess_kind)) {
+      const user = siteUserId && (await prisma.siteUser.findUnique({ where: { id: siteUserId }, select: { is_test: true } }));
+      if (!user?.is_test) await countDay("photo", facts.guess);
+    }
   } catch (error) {
     console.error("[photo-search-log]", error.message);
   }

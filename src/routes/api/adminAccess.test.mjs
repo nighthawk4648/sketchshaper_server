@@ -17,7 +17,7 @@ console.error = () => {};
 const MOUNTS = [
   "/health", "/admins", "/sliders", "/categories", "/sub-categories", "/assets", "/pages", "/general", "/social",
   "/innovative", "/supportedBy", "/blogs", "/gallery", "/auth", "/google", "/patreon", "/polar", "/team", "/members",
-  "/photo-searches", "/site-stats", "/text-images", "/payments", "/extension-downloads", "/extension", "/contact",
+  "/photo-searches", "/site-stats", "/text-images", "/payments", "/extension-downloads", "/extension", "/contact", "/dashboard", "/site-events",
 ];
 
 // The areas table of the plan: writes and the admin-only reads
@@ -36,6 +36,7 @@ const AREA_OF = {
   "/general/application-settings": ["settings"],
   "/members": ["members"],
   "/payments": ["members"],
+  "/dashboard": ["dashboard"],
   "/contact": ["messages"],
   "/photo-searches/:id/thumb": ["photos", "members"], // listed before the router's rule, which it would also match
   "/photo-searches": ["photos"],
@@ -44,7 +45,7 @@ const AREA_OF = {
 };
 
 // Reads only an admin may do; every other GET is public
-const ADMIN_READS = [/^\/assets\/stats$/, /^\/gallery\/all$/, /^\/(admins|contact|members|payments|photo-searches)(\/|$)/];
+const ADMIN_READS = [/^\/assets\/stats$/, /^\/gallery\/all$/, /^\/(admins|contact|dashboard|members|payments|photo-searches)(\/|$)/];
 
 // Writes anyone, or a signed-in site member, may do
 const PUBLIC_WRITES = new Set([
@@ -66,6 +67,7 @@ const PUBLIC_WRITES = new Set([
   "POST /extension/approve",
   "POST /extension/logout",
   "POST /contact",
+  "POST /site-events",
 ]);
 
 function routesOf(router, base = "") {

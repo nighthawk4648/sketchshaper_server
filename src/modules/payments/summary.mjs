@@ -28,7 +28,7 @@ export const accountIds = ({ orders, subscriptions, checkouts }) => {
   return [...new Set(external.map(accountId).filter(Boolean))];
 };
 // One key per person: their account, else their email, else the row itself
-const who = ({ id, email }, rowId) => (id ? `u${id}` : email ? `e${email.toLowerCase()}` : `c${rowId}`);
+export const who = ({ id, email }, rowId) => (id ? `u${id}` : email ? `e${email.toLowerCase()}` : `c${rowId}`);
 
 const planOf = (product) => (PLANS.includes(product?.metadata?.plan) ? product.metadata.plan : "other");
 const periodOf = (product, interval = product?.recurring_interval) =>
@@ -105,7 +105,7 @@ function monthlyValue(sub, order) {
 
 // ----- checkouts -----
 
-const isPaidCheckout = (c) => ["succeeded", "confirmed"].includes(c.status);
+export const isPaidCheckout = (c) => ["succeeded", "confirmed"].includes(c.status);
 export const unpaidCheckouts = (checkouts) => checkouts.filter((c) => !isPaidCheckout(c));
 export const offerIds = (offer) => [offer?.monthly, offer?.yearly].filter(Boolean);
 
@@ -117,7 +117,7 @@ export const checkoutFacts = (c, ids) => ({
 });
 
 // The people behind some checkouts, test accounts left out
-function peopleOf(checkouts, test) {
+export function peopleOf(checkouts, test) {
   const people = new Map();
   for (const c of checkouts) {
     const member = checkoutPerson(c);

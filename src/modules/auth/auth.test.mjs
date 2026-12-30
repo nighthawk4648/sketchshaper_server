@@ -450,6 +450,24 @@ test("a look-alike address gets no mail and no sign-in, even with the right pass
   assert.equal((await post("/auth/login", { email, password: PASSWORD }, IP9)).status, 200);
 });
 
+test("where someone came from is kept for a new account only, and the answer stays the same", async () => {
+  const email = mail("source");
+  const IP = { "cf-connecting-ip": "10.9.9.10" };
+  const register = async (body) => {
+    const res = await post("/auth/register", { password: PASSWORD, ...body }, IP);
+    return [res.status, await res.json()];
+  };
+  const first = await register({ email, source: " YouTube.com ", firstPage: "/blog/a-1?utm=x#top" });
+  assert.deepEqual(await register({ email, source: "google.com", firstPage: "/pricing" }), first);
+  const saved = await prisma.siteUser.findUnique({ where: { email } });
+  assert.deepEqual([saved.source, saved.first_page], ["youtube.com", "/blog/a-1"]);
+
+  const junk = mail("source-junk");
+  assert.deepEqual(await register({ email: junk, source: "not a <source>", firstPage: "https://evil.example/" }), first);
+  const other = await prisma.siteUser.findUnique({ where: { email: junk } });
+  assert.deepEqual([other.source, other.first_page], [null, null]);
+});
+
 test("writes from other websites are refused in production", () => {
   assert.equal(isTrustedSiteOrigin("https://www.sketchshaper.com", "prod", "https://www.sketchshaper.com"), true);
   assert.equal(isTrustedSiteOrigin("https://evil.example", "prod", "https://www.sketchshaper.com"), false);

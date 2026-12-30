@@ -123,12 +123,16 @@ test("photo search refuses an account over its limit with a 429 and counts nothi
   assert.equal(await uses(id), 10);
 });
 
-test("a photo search that fails does not use up a search", async () => {
+test("a photo search that fails does not use up a search", async (t) => {
+  const recorded = [];
+  app.locals.onServerError = (error, req) => recorded.push(req.originalUrl);
+  t.after(() => delete app.locals.onServerError);
   const { id, cookie } = await signedIn("fail");
   assert.equal((await postImage(cookie, Buffer.from("not an image"), "image/jpeg")).status, 400); // not an image
   assert.equal((await postImage(cookie, Buffer.from([...JPEG, 0x42, 0x41, 0x44]))).status, 400); // the embedder cannot read it
   assert.equal((await postImage(cookie, Buffer.from([...JPEG, 0x44, 0x4f, 0x57, 0x4e]))).status, 503); // the embedder fails
   assert.equal(await uses(id), 0);
+  assert.deepEqual(recorded, ["/api/search/image"], "only the 503 is kept for the dashboard");
 });
 
 test("a photo search that answers 200 adds exactly one row", async () => {
@@ -143,6 +147,7 @@ test("a photo search that answers 200 adds exactly one row", async () => {
 test("a photo search is logged with the member who made it", async (t) => {
   const { id, cookie } = await signedIn("log");
   t.after(() => prisma.photoSearch.deleteMany({ where: { site_user_id: id } }));
+  await prisma.siteUser.update({ where: { id }, data: { is_test: true } }); // or this guess is counted on the dashboard
   const picture = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#c33" } }).jpeg().toBuffer();
   const res = await postImage(cookie, picture);
   assert.equal(res.status, 200);

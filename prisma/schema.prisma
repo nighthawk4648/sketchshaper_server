@@ -105,6 +105,9 @@ model SiteUser {
   is_test           Boolean      @default(false) // the owner's test accounts: left out of the checkout numbers
   asset_downloads   AssetDownload[]
   photo_searches    PhotoSearch[]
+  source            String?      @db.VarChar(100) // where they first came from, set at sign-up
+  first_page        String?      @db.VarChar(191) // the page they arrived on, set at sign-up
+  member_steps      MemberStep[]
 }
 
 // An email a Studio owner listed as a teammate. Access is worked out from this on each request.
@@ -575,4 +578,114 @@ model ImageSearchUse {
 model DownloadDay {
   day   DateTime @id @db.Date
   count Int      @default(0)
+}
+
+// Daily counts for the dashboard: searches, missing pages, photo subjects. Purged after 400 days.
+model DayCount {
+  id    Int      @id @default(autoincrement())
+  kind  String   @db.VarChar(20) // search | not_found | photo
+  name  String   @db.VarChar(191)
+  day   DateTime @db.Date
+  count Int      @default(1)
+
+  @@unique([kind, name, day])
+  @@index([kind, day])
+}
+
+// How far each member got on the way to paying, one row per step
+model MemberStep {
+  id           Int      @id @default(autoincrement())
+  site_user_id Int
+  site_user    SiteUser @relation(fields: [site_user_id], references: [id], onDelete: Cascade)
+  step         String   @db.VarChar(20) // downloaded | wanted_pro | prices
+  count        Int      @default(1)
+  asset_id     Int? // the last one; no relation, so a deleted model leaves the step
+  first_at     DateTime @default(now())
+  last_at      DateTime @default(now())
+
+  @@unique([site_user_id, step])
+  @@index([step, first_at])
+}
+
+// Something that broke, one row however often it happened. Purged 400 days after it was last seen.
+model SiteError {
+  id          Int            @id @default(autoincrement())
+  fingerprint String         @unique @db.Char(40)
+  place       String         @db.VarChar(10) // server | website
+  title       String         @db.VarChar(120)
+  detail      String         @db.VarChar(300)
+  path        String         @db.VarChar(191)
+  ref         String?        @db.VarChar(6) // the code the visitor was shown, newest one
+  first_at    DateTime       @default(now())
+  last_at     DateTime       @default(now())
+  solved_at   DateTime?
+  days        SiteErrorDay[]
+
+  @@index([last_at])
+}
+
+model SiteErrorDay {
+  error_id Int
+  error    SiteError @relation(fields: [error_id], references: [id], onDelete: Cascade)
+  day      DateTime  @db.Date
+  count    Int       @default(1)
+
+  @@id([error_id, day])
+}
+
+// Small things the admin saves on the dashboard: the goal and this week's done jobs
+model DashboardNote {
+  name  String @id @db.VarChar(60)
+  value String @db.VarChar(100)
+}
+
+// Our own visitor count: one row per visit. No address, account or full browser string. Purged after 400 days.
+model Visit {
+  id         Int           @id @default(autoincrement())
+  visitor    String        @db.Char(22) // random, made in the browser
+  started_at DateTime
+  last_at    DateTime
+  is_new     Boolean // this visitor's first visit ever
+  source     String?       @db.VarChar(100)
+  first_path String        @db.VarChar(191)
+  country    String?       @db.Char(2)
+  device     String        @db.VarChar(10) // computer | phone | tablet
+  browser    String        @db.VarChar(20)
+  views      Int           @default(0)
+  seconds    Int           @default(0) // time the pages were on screen
+  pages      PageView[]
+  actions    VisitAction[]
+
+  @@index([started_at])
+  @@index([visitor, last_at])
+  @@index([last_at])
+}
+
+model PageView {
+  id       Int      @id @default(autoincrement())
+  visit_id Int
+  visit    Visit    @relation(fields: [visit_id], references: [id], onDelete: Cascade)
+  key      String   @unique @db.Char(22) // made in the browser, so one view counts once
+  path     String   @db.VarChar(191)
+  at       DateTime
+  seconds  Int      @default(0)
+
+  @@index([at])
+  @@index([visit_id])
+}
+
+model VisitAction {
+  visit_id Int
+  visit    Visit  @relation(fields: [visit_id], references: [id], onDelete: Cascade)
+  action   String @db.VarChar(20)
+  count    Int    @default(1)
+
+  @@id([visit_id, action])
+}
+
+// What Google's URL inspection last said about a page of the sitemap
+model PageCheck {
+  path       String   @id @db.VarChar(191)
+  state      String   @db.VarChar(80)
+  checked_at DateTime
 }

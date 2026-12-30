@@ -18,7 +18,8 @@ export class SignInError extends Error {
 // identity the service vouches for. `emailVerified` is the SERVICE's word that the address belongs to them.
 //   currentUserId   set when someone already signed in is connecting the service to their account
 //   unverifiedCode  the error to show when we would have to link by an email the service did not verify
-export async function resolveAccount({ currentUserId = null, email, name, emailVerified, unverifiedCode }) {
+//   source, firstPage   where they first came from and the page they arrived on; kept for a new account only
+export async function resolveAccount({ currentUserId = null, email, name, emailVerified, unverifiedCode, source = null, firstPage = null }) {
   let user;
   if (currentUserId) {
     user = await prisma.siteUser.findUnique({ where: { id: currentUserId } });
@@ -42,6 +43,8 @@ export async function resolveAccount({ currentUserId = null, email, name, emailV
         email,
         name: name?.slice(0, 100) || null,
         email_verified_at: emailVerified ? new Date() : null,
+        source,
+        first_page: firstPage,
       },
     });
     if (emailVerified) sendQuietly(created.email, templates.welcomeEmail(created.name));

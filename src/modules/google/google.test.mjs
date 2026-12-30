@@ -47,8 +47,9 @@ const cookie = (res, name) => res.headers.getSetCookie().map((c) => c.split(";")
 const fakeReq = { ip: "1.1.1.1", get: () => "t" };
 
 // Plays the browser: start -> Google (fake) -> back to our callback
-async function browserLogin(profile, { next, siteCookie, tamperState } = {}) {
-  const start = await fetch(`${base}/google/start${next ? `?next=${encodeURIComponent(next)}` : ""}`, { redirect: "manual" });
+async function browserLogin(profile, { next, from, page, siteCookie, tamperState } = {}) {
+  const query = new URLSearchParams({ ...(next && { next }), ...(from && { from }), ...(page && { page }) });
+  const start = await fetch(`${base}/google/start?${query}`, { redirect: "manual" });
   assert.equal(start.status, 302);
   fake.nextLogin(profile);
   const toGoogle = await fetch(start.headers.get("location"), { redirect: "manual" });
@@ -187,6 +188,26 @@ test("denying access on Google comes back as a clear message", async () => {
 test("an outside link in next is ignored", async () => {
   assert.equal((await browserLogin(person(), { next: "https://evil.example/x" })).location, "http://site.test/");
   assert.equal((await browserLogin(person(), { next: "//evil.example" })).location, "http://site.test/");
+});
+
+test("where someone came from is saved when the account is new, and only then", async () => {
+  const saved = (email) => prisma.siteUser.findUnique({ where: { email } });
+  const who = person();
+  await browserLogin(who, { from: "ChatGPT.com", page: "/textures-5?page=2" });
+  assert.equal((await saved(who.email)).source, "chatgpt.com");
+  assert.equal((await saved(who.email)).first_page, "/textures-5");
+  await browserLogin(who, { from: "google.com", page: "/pricing" });
+  assert.equal((await saved(who.email)).source, "chatgpt.com");
+  assert.equal((await saved(who.email)).first_page, "/textures-5");
+
+  const existing = await prisma.siteUser.create({ data: { email: mail("had-account"), email_verified_at: new Date() } });
+  await browserLogin(person({ email: existing.email }), { from: "youtube" });
+  assert.equal((await saved(existing.email)).source, null);
+
+  const junk = person();
+  await browserLogin(junk, { from: "<script>", page: "evil.example" });
+  assert.equal((await saved(junk.email)).source, null);
+  assert.equal((await saved(junk.email)).first_page, null);
 });
 
 test("when Google is not set up the visitor gets a clear message instead of a broken page", async () => {

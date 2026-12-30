@@ -3,7 +3,7 @@ import { SignInError, resolveAccount } from "../auth/accountLinking.mjs";
 
 // Finds or creates the visitor for this Google account. currentUserId is set when someone who is already
 // signed in is connecting Google to their account.
-export async function signInWithGoogle({ profile, currentUserId = null }) {
+export async function signInWithGoogle({ profile, currentUserId = null, source = null, firstPage = null }) {
   if (!profile.googleId || !profile.email) throw new SignInError("google_no_email");
 
   try {
@@ -18,6 +18,8 @@ export async function signInWithGoogle({ profile, currentUserId = null }) {
       name: profile.name,
       emailVerified: profile.emailVerified,
       unverifiedCode: "google_email_unverified",
+      source,
+      firstPage,
     });
     return await prisma.siteUser.update({ where: { id: user.id }, data: { google_id: profile.googleId } });
   } catch (err) {

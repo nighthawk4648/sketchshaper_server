@@ -17,6 +17,9 @@ import { startPhotoSearchPurge } from "./modules/photoSearch/photoSearch.service
 import { startTextImageCleanup } from "./modules/textImage/textImage.service.mjs";
 import { startDownloadPurge } from "./modules/activity/downloads.mjs";
 import { startAdminLogPurge } from "./modules/admin/adminLog.mjs";
+import { recordServerError, startDashboardPurge } from "./modules/dashboard/record.mjs";
+import { ignoreUnreadable, readEvent } from "./modules/dashboard/siteEvents.mjs";
+import { startPageChecks, stopPageChecks } from "./modules/dashboard/google/pageChecks.mjs";
 import { cleanStop } from "./utils/cleanStop.mjs";
 
 // Fix for BigInt serialization
@@ -26,12 +29,15 @@ BigInt.prototype.toJSON = function () {
 
 const app = express();
 const { countWrites, stop } = cleanStop();
+// Server errors are kept for the dashboard
+app.locals.onServerError = recordServerError;
 
 // Middleware
 // Before the body parsers, so a refused request still gets its CORS headers and a log line
 app.use(cors(corsPolicy));
 app.use(morgan("dev"));
 app.use(countWrites);
+app.use("/api/site-events", readEvent);
 // Small on purpose: files do not go through these, they are read after the sign-in check
 app.use(express.json({ limit: "1mb", verify: keepWebhookBody }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
@@ -40,6 +46,7 @@ app.use((req, res, next) => {
   req.body ??= {};
   next();
 });
+app.use("/api/site-events", ignoreUnreadable);
 app.use(softNotFound);
 app.use(cleanupFailedUploads);
 
@@ -80,9 +87,14 @@ app.listen(config.port, () => {
   startTextImageCleanup();
   startDownloadPurge();
   startAdminLogPurge();
+  startDashboardPurge();
+  startPageChecks();
 });
 
 // pm2 restart and Ctrl+C: running saves finish first
 for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.once(signal, () => stop().then(() => process.exit(0)));
+  process.once(signal, () => {
+    stopPageChecks();
+    stop().then(() => process.exit(0));
+  });
 }

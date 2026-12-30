@@ -46,7 +46,10 @@ class SearchController {
       ({ data, log } = await imageSearch(body));
     } catch (error) {
       if (error.code === "unreadable") return fail(res, 400, "Could not read this image.");
-      if (error.code === "embedder_busy" || error.code === "embedder_down") return fail(res, 503, "Photo search is unavailable right now. Please try again.");
+      if (error.code === "embedder_busy" || error.code === "embedder_down") {
+        req.app.locals.onServerError?.(error, req);
+        return fail(res, 503, "Photo search is unavailable right now. Please try again.");
+      }
       throw error;
     }
     res.status(200).json(responseHandler(200, "Image search done", data));

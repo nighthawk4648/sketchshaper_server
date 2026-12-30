@@ -12,10 +12,10 @@ export function oauthCookie({ name, path }) {
     path,
   };
   return {
-    // Remembers state + where to return to, and gives back the state to send to the provider
-    begin(res, nextRaw) {
+    // Remembers state + where to return to (and anything else given), and gives back the state to send to the provider
+    begin(res, nextRaw, extra) {
       const state = crypto.randomBytes(24).toString("base64url");
-      const saved = Buffer.from(JSON.stringify({ state, next: safeNext(nextRaw) })).toString("base64url");
+      const saved = Buffer.from(JSON.stringify({ ...extra, state, next: safeNext(nextRaw) })).toString("base64url");
       res.cookie(name, saved, { ...options, maxAge: 10 * 60 * 1000 });
       return state;
     },

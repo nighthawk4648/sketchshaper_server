@@ -24,6 +24,8 @@ const {
   GOOGLE_CLIENT_SECRET,
   GOOGLE_REDIRECT_URI,
   GOOGLE_BASE_URL,
+  GOOGLE_SEARCH_SITE,
+  GOOGLE_PAGE_CHECKS,
   POLAR_ACCESS_TOKEN,
   POLAR_WEBHOOK_SECRET,
   POLAR_API_URL,
@@ -64,6 +66,10 @@ export const config = {
   google_authorize_url: GOOGLE_BASE_URL ? `${GOOGLE_BASE_URL}/authorize` : "https://accounts.google.com/o/oauth2/v2/auth",
   google_token_url: GOOGLE_BASE_URL ? `${GOOGLE_BASE_URL}/token` : "https://oauth2.googleapis.com/token",
   google_userinfo_url: GOOGLE_BASE_URL ? `${GOOGLE_BASE_URL}/userinfo` : "https://openidconnect.googleapis.com/v1/userinfo",
+  // The Search Console property the dashboard reads, with the same key as the Indexing API
+  google_search_site: GOOGLE_SEARCH_SITE || "sc-domain:sketchshaper.com",
+  // The daily question to Google about the pages of the sitemap
+  google_page_checks: GOOGLE_PAGE_CHECKS === "true" || MODE === "prod",
   polar_access_token: POLAR_ACCESS_TOKEN,
   polar_webhook_secret: POLAR_WEBHOOK_SECRET,
   // Production by default; local and test settings point at https://sandbox-api.polar.sh/v1 or a fake

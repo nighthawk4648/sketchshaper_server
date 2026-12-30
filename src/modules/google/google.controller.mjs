@@ -4,6 +4,7 @@ import { safeNext } from "../../utils/safeNext.mjs";
 import { oauthCookie, sameValue } from "../../utils/oauthState.mjs";
 import { SITE_COOKIE, findSession, readCookie, startSiteSession } from "../../utils/session.mjs";
 import { SignInError } from "../auth/accountLinking.mjs";
+import { cleanPage, cleanSource } from "../dashboard/record.mjs";
 import * as client from "./google.client.mjs";
 import * as service from "./google.service.mjs";
 
@@ -14,7 +15,8 @@ class GoogleController {
   // Step 1: remember a random check value, then send the visitor to Google
   start = catchError(async (req, res) => {
     if (!client.isConfigured()) return res.redirect(`${siteUrl()}/login?error=google_unavailable`);
-    res.redirect(client.authorizeUrl(oauth.begin(res, req.query.next)));
+    const arrived = { from: cleanSource(req.query.from), page: cleanPage(req.query.page) };
+    res.redirect(client.authorizeUrl(oauth.begin(res, req.query.next, arrived)));
   });
 
   // Step 2: Google sends the visitor back here. Every outcome ends as a redirect to the website, never a token in a URL.
@@ -32,7 +34,12 @@ class GoogleController {
       const tokens = await client.exchangeCode(code);
       const profile = await client.fetchProfile(tokens.access_token);
       const current = await findSession(readCookie(req, SITE_COOKIE), "website");
-      const user = await service.signInWithGoogle({ profile, currentUserId: current?.site_user?.id ?? null });
+      const user = await service.signInWithGoogle({
+        profile,
+        currentUserId: current?.site_user?.id ?? null,
+        source: cleanSource(saved.from), // the cookie is the visitor's, so it is cleaned again
+        firstPage: cleanPage(saved.page),
+      });
       if (current?.site_user?.id !== user.id) await startSiteSession(req, res, user.id);
       res.redirect(`${siteUrl()}${safeNext(saved.next)}`);
     } catch (err) {

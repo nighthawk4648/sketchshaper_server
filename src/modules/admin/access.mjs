@@ -1,6 +1,6 @@
 // The parts of the admin panel a limited account can be given, in the order they are shown
-export const AREAS = ["catalog", "content", "members", "messages", "photos", "settings"];
-const AREA_NAMES = { catalog: "Catalog", content: "Content", members: "Members", messages: "Messages", photos: "Photo searches", settings: "Settings" };
+export const AREAS = ["dashboard", "catalog", "content", "members", "messages", "photos", "settings"];
+const AREA_NAMES = { dashboard: "Dashboard", catalog: "Catalog", content: "Content", members: "Members", messages: "Messages", photos: "Photo searches", settings: "Settings" };
 
 // "Catalog, Content and Members"
 export const areaNames = (areas) =>

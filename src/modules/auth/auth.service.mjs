@@ -74,7 +74,7 @@ export const publicUser = (u) => ({
 });
 
 class AuthService {
-  async register({ email, password, name, marketingOptIn = false }) {
+  async register({ email, password, name, marketingOptIn = false, source = null, firstPage = null }) {
     const existing = await findByEmail(email);
     if (existing) {
       // Same answer as a new sign-up; the real owner is told by email
@@ -96,7 +96,7 @@ class AuthService {
       return;
     }
     const user = await prisma.siteUser.create({
-      data: { email, name, password: await bcrypt.hash(password, 10), ...optInFields(marketingOptIn) },
+      data: { email, name, password: await bcrypt.hash(password, 10), source, first_page: firstPage, ...optInFields(marketingOptIn) },
     });
     const token = await issueToken(user.id, "verify", VERIFY_TTL_MS);
     await sendQuietly(user.email, templates.verifyEmail(token));

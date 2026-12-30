@@ -5,15 +5,17 @@ const DAY = 24 * 60 * 60 * 1000;
 const ACTIONS = ["added", "changed", "deleted", "signed_in"];
 
 // Cut by characters, the way the database counts them
-const cut = (value, max) => [...String(value ?? "")].slice(0, max).join("");
+export const cut = (value, max) => [...String(value ?? "")].slice(0, max).join("");
 
 // iOS and Android come first: their strings also say "Mac OS X" and "Linux"
-const BROWSERS = [[/Edg/, "Edge"], [/OPR\//, "Opera"], [/Firefox|FxiOS/, "Firefox"], [/Chrome|CriOS/, "Chrome"], [/Safari/, "Safari"]];
+const BROWSERS = [[/Edg/, "Edge"], [/OPR\//, "Opera"], [/SamsungBrowser/, "Samsung Internet"], [/Firefox|FxiOS/, "Firefox"], [/Chrome|CriOS/, "Chrome"], [/Safari/, "Safari"]];
 const SYSTEMS = [[/Windows/, "Windows"], [/iPhone|iPad/, "iOS"], [/Android/, "Android"], [/Mac OS X/, "Mac"], [/Linux/, "Linux"]];
+
+export const browserOf = (userAgent) => BROWSERS.find(([mark]) => mark.test(userAgent))?.[1];
 
 // "Chrome on Windows", shown for a sign-in
 export function browserName(userAgent = "") {
-  const browser = BROWSERS.find(([mark]) => mark.test(userAgent))?.[1];
+  const browser = browserOf(userAgent);
   const system = SYSTEMS.find(([mark]) => mark.test(userAgent))?.[1];
   return browser && system ? `${browser} on ${system}` : "Unknown browser";
 }

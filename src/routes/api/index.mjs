@@ -22,6 +22,8 @@ import siteStatsRouter from "./site-stats.route.mjs";
 import textImageRouter from "./text-image.route.mjs";
 import paymentsRouter from "./payments.route.mjs";
 import healthRouter from "./health.route.mjs";
+import dashboardRouter from "./dashboard.route.mjs";
+import siteEventsRouter from "./site-events.route.mjs";
 import { adminWrites } from "../../middlewares/auth/requireAdminForWrites.mjs";
 import { history } from "../../modules/admin/logWrites.mjs";
 
@@ -65,6 +67,8 @@ indexRouter.use("/photo-searches", photoSearchRouter);
 indexRouter.use("/site-stats", siteStatsRouter);
 indexRouter.use("/text-images", textImageRouter);
 indexRouter.use("/payments", paymentsRouter);
+indexRouter.use("/dashboard", dashboardRouter);
+indexRouter.use("/site-events", siteEventsRouter);
 
 indexRouter.use("/extension-downloads", extensionDownloadRouter);
 indexRouter.use("/extension", extensionRouter);

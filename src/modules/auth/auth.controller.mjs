@@ -8,6 +8,7 @@ import {
   readCookie,
   startSiteSession,
 } from "../../utils/session.mjs";
+import { cleanPage, cleanSource } from "../dashboard/record.mjs";
 import { proStatus } from "../pro/pro.service.mjs";
 import authService, { AuthError, publicUser } from "./auth.service.mjs";
 import { cleanName, isValidEmail, normalizeEmail, passwordProblem } from "./auth.validation.mjs";
@@ -39,6 +40,8 @@ class AuthController {
       password: req.body.password,
       name: cleanName(req.body.name),
       marketingOptIn: req.body.marketingOptIn === true,
+      source: cleanSource(req.body.source),
+      firstPage: cleanPage(req.body.firstPage),
     });
     // Identical answer whether or not the email already had an account
     ok(res, "Check your email for a confirmation link.");

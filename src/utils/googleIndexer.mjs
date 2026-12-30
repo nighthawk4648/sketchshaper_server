@@ -36,7 +36,7 @@ function resolveKeyFilePath() {
  * 2. GOOGLE_SERVICE_ACCOUNT_EMAIL & GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY (in .env)
  * 3. File fallback (google-indexing-key.json on disk)
  */
-function getCredentials() {
+export function getCredentials() {
   // 1. Check GOOGLE_SERVICE_ACCOUNT_KEY in .env (JSON or Base64)
   const rawKey = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
   if (rawKey && rawKey.trim()) {

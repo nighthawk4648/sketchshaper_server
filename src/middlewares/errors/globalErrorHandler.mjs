@@ -33,6 +33,7 @@ const globalErrorHandler = (err, req, res, next) => {
     // The visitor gets only the ref; the details stay in the log next to it
     ref = crypto.randomBytes(3).toString('hex').toUpperCase();
     console.error(new Date().toISOString(), `[${ref}]`, req.method, req.originalUrl, err);
+    req.app?.locals.onServerError?.(err, req, ref); // not awaited: the answer never waits for the database
   }
   // Half an answer is already out, so Express has to cut the connection
   if (res.headersSent) return next(err);

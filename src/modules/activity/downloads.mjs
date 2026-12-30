@@ -1,4 +1,5 @@
 import { prisma } from "../../db/prisma.mjs";
+import { recordStep } from "../dashboard/record.mjs";
 
 const KEEP_DAYS = 30;
 const SAME_DOWNLOAD_MS = 10 * 60 * 1000;
@@ -20,7 +21,10 @@ export async function recordDownload({ siteUserId, assetId, source }) {
       where: { site_user_id: siteUserId, asset_id: assetId, source, created_at: { gt: new Date(Date.now() - SAME_DOWNLOAD_MS) } },
       select: { id: true },
     });
-    if (!seen) await prisma.assetDownload.create({ data: { site_user_id: siteUserId, asset_id: assetId, source } });
+    if (!seen) {
+      await prisma.assetDownload.create({ data: { site_user_id: siteUserId, asset_id: assetId, source } });
+      await recordStep(siteUserId, "downloaded", assetId);
+    }
   } catch (error) {
     console.error("[download-log]", error.message);
   } finally {

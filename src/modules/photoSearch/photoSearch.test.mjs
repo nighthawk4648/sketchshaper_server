@@ -29,6 +29,7 @@ test.after(async () => {
   server.close();
   console.error = realError;
   await prisma.photoSearch.deleteMany({ where: { guess: GUESS } });
+  await prisma.dayCount.deleteMany({ where: { name: { startsWith: GUESS } } });
   await prisma.user.delete({ where: { id: admin.id } });
   await prisma.$disconnect();
 });
