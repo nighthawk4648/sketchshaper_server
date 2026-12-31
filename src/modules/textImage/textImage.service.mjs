@@ -28,7 +28,6 @@ export const TEXT_COLUMNS = {
   setting: ["site_description", "site_footer", "site_address"],
   slider: ["short_description"],
   innovativeFurnitures: ["short_description"],
-  supportedBy: ["short_description"],
 };
 
 export async function saveTextImage(file) {

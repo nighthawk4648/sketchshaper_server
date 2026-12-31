@@ -1,6 +1,6 @@
 // What a signed-in admin may do. All of these come after verifyAdminAuth.
-const refuse = (res) =>
-  res.status(403).json({ status: "error", code: 403, message: "You do not have access to this." });
+export const NO_ACCESS = "You do not have access to this.";
+const refuse = (res) => res.status(403).json({ status: "error", code: 403, message: NO_ACCESS });
 
 // Any one of the areas is enough
 export const requireArea = (...areas) => (req, res, next) =>

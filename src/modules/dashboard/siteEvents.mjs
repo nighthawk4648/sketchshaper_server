@@ -5,6 +5,7 @@ import { SITE_COOKIE, findSession, readCookie } from "../../utils/session.mjs";
 import { browserName, cut } from "../admin/adminLog.mjs";
 import { cleanPath, countDay, hideEmails, lastLine, recordError, recordStep } from "./record.mjs";
 import { action, stay, view } from "./visits.mjs";
+import { POPUP_COUNTS } from "../popup/popup.service.mjs";
 
 const memberId = async (req) => (await findSession(readCookie(req, SITE_COOKIE), "website"))?.site_user?.id;
 const isPath = (value) => typeof value === "string" && value.startsWith("/");
@@ -33,6 +34,17 @@ const EVENTS = {
   async prices(req) {
     const id = await memberId(req);
     if (id) await recordStep(id, "prices");
+  },
+  async popup(req, { what, round }) {
+    if (!POPUP_COUNTS.includes(what)) return;
+    const current = await prisma.popup.findUnique({ where: { id: 1 }, select: { round: true } });
+    // Only the round that is on show now
+    if (current?.round === round) await countDay("popup", `${round}:${what}`);
+  },
+  // A click on a slide's button
+  async slide(req, { id }) {
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647) return;
+    if (await prisma.slider.count({ where: { id } })) await countDay("slide", String(id));
   },
   async error(req, { message, path }) {
     if (typeof message !== "string" || !message.trim() || !isPath(path)) return;

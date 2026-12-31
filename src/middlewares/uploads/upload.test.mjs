@@ -38,3 +38,8 @@ test("files with the same name saved at the same moment get different names", ()
   const names = Array.from({ length: 50 }, () => sanitizeFileName("render.png", "cover"));
   assert.equal(new Set(names).size, 50);
 });
+
+test("a field name cannot move the file to another folder", () => {
+  assert.match(sanitizeFileName("###.png", "../src/x"), /^---src-x-\d+\.png$/);
+  assert.match(sanitizeFileName("", "../src/x"), /^---src-x-\d+$/);
+});

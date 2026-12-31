@@ -8,13 +8,17 @@ import bcrypt from "bcrypt";
 import { prisma } from "../../db/prisma.mjs";
 import indexRouter from "../../routes/api/index.mjs";
 import generalRouter from "../../routes/api/general.route.mjs";
+import sliderRouter from "../../routes/api/slider.route.mjs";
+import popupRouter from "../../routes/api/popup.route.mjs";
+import socialRouter from "../../routes/api/social.route.mjs";
+import supportedByRouter from "../../routes/api/supported.by.route.mjs";
 import globalErrorHandler from "../../middlewares/errors/globalErrorHandler.mjs";
 import { devOutbox } from "../../utils/mailer.mjs";
 import { ADMIN_COOKIE, createSession } from "../../utils/session.mjs";
 import { browserName, listHistory, purgeAdminLog, record } from "./adminLog.mjs";
 
 // Uses the local dev database and uploads/ folder: throwaway rows and files, removed at the end.
-// Application settings is one real row, so its handler is replaced by a stand-in.
+// Application settings, the slider, the pop-up, the social links and Supported by are real rows, so their write handlers are replaced by stand-ins.
 const stamp = Date.now();
 const prefix = `log-test-${stamp}`;
 const word = `zzlog${stamp}`; // search tests running at the same time must not match these
@@ -24,8 +28,11 @@ const uploads = path.resolve("uploads");
 console.error = () => {};
 console.log = () => {};
 
-for (const layer of generalRouter.stack) {
-  if (layer.route) layer.route.stack.filter((l) => l.method === "post").at(-1).handle = (req, res) => res.json({ status: "success" });
+for (const { route } of [...generalRouter.stack, ...sliderRouter.stack, ...popupRouter.stack, ...socialRouter.stack, ...supportedByRouter.stack]) {
+  for (const method of ["post", "put"]) {
+    const handler = route.stack.filter((l) => l.method === method).at(-1);
+    if (handler) handler.handle = (req, res) => res.json({ status: "success" });
+  }
 }
 
 const boss = await prisma.user.create({
@@ -60,10 +67,7 @@ test.after(async () => {
   await prisma.gallery.deleteMany({ where: { OR: [{ id: { in: galleryIds } }, { image: { startsWith: `gallery-test-${prefix}` } }] } });
   await prisma.category.deleteMany({ where: { name: { startsWith: word } } }); // takes sub-categories and assets along
   await prisma.blog.deleteMany({ where: { title: named } });
-  await prisma.slider.deleteMany({ where: { name: named } });
-  await prisma.supportedBy.deleteMany({ where: { title: named } });
   await prisma.page.deleteMany({ where: { title: named } });
-  await prisma.social.deleteMany({ where: { name: named } });
   await prisma.contactMessage.deleteMany({ where: { name: named } });
   await prisma.manualPayment.deleteMany({ where: { site_user: { email: named } } });
   await prisma.siteUser.deleteMany({ where: { email: named } });
@@ -128,11 +132,7 @@ test("every other kind of item is recorded with its own name and place", async (
   const kinds = [
     ["sub-categories", "Sub-categories", "subCategory", "name", { ...blank, category_id: category.id }],
     ["blogs", "Blogs", "blog", "title", { ...blank, name: "x", paragraph_one: "x", paragraph_two: "x", paragraph_three: "x", image: "", bgImage: "", back_link: "x" }],
-    ["sliders", "Slider", "slider", "name", { ...blank, logo: "", image: "" }],
-    // the admin writes this address in lower case
-    ["supportedby", "Supported by", "supportedBy", "title", { ...blank, imageOne: "", imageTwo: "", imageThree: "", imageFour: "", imageFive: "" }],
     ["pages", "Footer pages", "page", "title", { ...blank, slug: `${prefix}-page`, cover: "", content: "x" }],
-    ["social", "Social", "social", "name", { url: "x", icon: "" }],
   ];
   for (const [address, place, model, field, data] of kinds) {
     const name = `${prefix} ${model}`;
@@ -209,6 +209,26 @@ test("assets: add, access, preview, the finished 3D file and delete; the pieces 
   await logged(["deleted", `${word}-renamed`, "Assets", id]);
 });
 
+test("the slider, the pop-up, the social links and Supported by: a save, the switches and showing the pop-up again", async () => {
+  const writes = [
+    ["PUT", "/sliders", {}, "Homepage slider", "Slider"],
+    ["PUT", "/sliders/on", { is_on: true }, "Slider switched on", "Slider"],
+    ["PUT", "/sliders/on", { is_on: false }, "Slider switched off", "Slider"],
+    ["PUT", "/popup", {}, "Pop-up", "Pop-up"],
+    ["PUT", "/popup/on", { is_on: true }, "Pop-up switched on", "Pop-up"],
+    ["PUT", "/popup/on", { is_on: false }, "Pop-up switched off", "Pop-up"],
+    ["POST", "/popup/again", {}, "Pop-up shown to everyone again", "Pop-up"],
+    ["PUT", "/social", {}, "Social links", "Social"],
+    ["PUT", "/supportedBy", {}, "Supported by", "Supported by"],
+    ["PUT", "/supportedBy/on", { is_on: true }, "Supported by switched on", "Supported by"],
+    ["PUT", "/supportedBy/on", { is_on: false }, "Supported by switched off", "Supported by"],
+  ];
+  for (const [method, route, body, item, place] of writes) {
+    await done(method, route, body);
+    await logged(["changed", item, place, null]);
+  }
+});
+
 test("members: access, test mark and payments say whose", async () => {
   const email = mail("member");
   const { id } = await prisma.siteUser.create({ data: { email } });
@@ -231,7 +251,7 @@ test("members: access, test mark and payments say whose", async () => {
   await logged(["deleted", `Payment of ${email}`, "Members", id]);
 });
 
-test("messages: only deleting is recorded; application settings is a change", async () => {
+test("messages: only deleting is recorded; application settings and the bar's switch are changes", async () => {
   const name = `${prefix} Sender`;
   const { id } = await prisma.contactMessage.create({ data: { name, email: mail("sender"), message: "x" } });
   await done("PATCH", `/contact/${id}/status`, { status: "READ" });
@@ -241,8 +261,14 @@ test("messages: only deleting is recorded; application settings is a change", as
 
   await done("POST", "/general/about-us", {});
   await nothing();
-  await done("POST", "/general/application-settings", {});
-  await logged(["changed", "Application settings", "Application settings", null]);
+  for (const [route, body, item] of [
+    ["/general/site", {}, "Application settings"],
+    ["/general/site/bar", { is_on: true }, "Announcement bar switched on"],
+    ["/general/site/bar", { is_on: false }, "Announcement bar switched off"],
+  ]) {
+    await done("PUT", route, body);
+    await logged(["changed", item, "Application settings", null]);
+  }
 });
 
 test("a write that fails is not recorded", async () => {

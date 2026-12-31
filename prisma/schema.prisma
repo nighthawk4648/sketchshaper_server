@@ -396,23 +396,123 @@ model Page {
 }
 
 model Slider {
-  id                Int      @id @default(autoincrement())
-  name              String
+  id                Int       @id @default(autoincrement())
+  name              String // the title as plain text
+  title             String?   @db.Text // JSON of the rich text; null: the name as it is
   logo              String
-  short_description String   @db.LongText
+  short_description String    @db.LongText // not shown any more; kept while the old server runs
   image             String
-  created_at        DateTime @default(now())
-  updated_at        DateTime @updatedAt
+  button_text       String    @default("") @db.VarChar(40)
+  button_link       String    @default("") @db.VarChar(500)
+  button_color      String    @default("green") @db.VarChar(10)
+  place             String    @default("low") @db.VarChar(10)
+  focus_x           Int       @default(50)
+  focus_y           Int       @default(50)
+  is_shown          Boolean   @default(true)
+  position          Int       @default(0) // lowest comes first
+  first_day         DateTime? @db.Date
+  last_day          DateTime? @db.Date
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+}
+
+// One row, id 1: what all the slides share
+model HomeSlider {
+  id       Int     @id @default(1)
+  is_on    Boolean @default(true)
+  version  Int     @default(1) // counts saves
+  text     String  @db.VarChar(500)
+  movement String  @default("slide") @db.VarChar(10)
+  seconds  Int     @default(6)
+  arrows   Boolean @default(false)
+  shade    String  @default("medium") @db.VarChar(10)
+}
+
+// One row, id 1: the pop-up advert
+model Popup {
+  id          Int       @id @default(1)
+  is_on       Boolean   @default(true)
+  round       Int       @default(1) // "show again to everyone" adds one
+  version     Int       @default(1) // counts saves
+  image       String    @default("") // an uploads file name, or "/..." for a file of the website
+  alt         String    @default("")
+  small_line  String    @default("") @db.VarChar(80)
+  title       String    @db.Text // JSON of the rich text
+  text        String    @db.Text // JSON of the rich text
+  button_text String    @default("") @db.VarChar(40)
+  button_link String    @default("") @db.VarChar(500)
+  layout      String    @default("top") @db.VarChar(10)
+  size        String    @default("medium") @db.VarChar(10)
+  place       String    @default("middle") @db.VarChar(10)
+  colors      String    @default("green") @db.VarChar(10)
+  own_bg      String    @default("#15201a") @db.VarChar(7)
+  own_text    String    @default("#eef3e6") @db.VarChar(7)
+  own_button  String    @default("#4fdb86") @db.VarChar(7)
+  audience    String    @default("free") @db.VarChar(10)
+  often       String    @default("once") @db.VarChar(10)
+  days        Int       @default(3)
+  pages       String    @default("all") @db.VarChar(10)
+  delay       Int       @default(4)
+  first_day   DateTime? @db.Date
+  last_day    DateTime? @db.Date
 }
 
 model Social {
   id         Int      @id @default(autoincrement())
   name       String
-  url        String
-  icon       String
-  order      Int      @default(0)
+  url        String   @db.VarChar(500) // "" for code
+  icon       String // an uploads file name, "" without one
+  order      Int      @default(0) // lowest comes first
+  type       String   @default("network") @db.VarChar(10)
+  is_shown   Boolean  @default(true)
+  svg        String?  @db.Text // icon only; null: the picture is used
+  code       String?  @db.Text // as pasted; only a closed box is ever given it
+  pieces     String?  @db.Text // JSON of what is kept of the code
+  closed     Boolean  @default(false)
+  box_width  Int      @default(240)
+  box_height Int      @default(56)
+  height     String   @default("medium") @db.VarChar(10)
+  back       String   @default("none") @db.VarChar(10)
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
+}
+
+// One row (id 1): the look of all footer icons
+model SocialLook {
+  id      Int     @id @default(1)
+  version Int     @default(1) // counts saves
+  shape   String  @default("circle") @db.VarChar(10)
+  size    String  @default("medium") @db.VarChar(10)
+  colors  String  @default("site") @db.VarChar(10)
+  contact Boolean @default(false) // the icons on the contact page too
+}
+
+// Application settings, one row
+model SiteSettings {
+  id            Int       @id @default(1)
+  version       Int       @default(1) // counts saves
+  bar_on        Boolean   @default(true)
+  bar_round     Int       @default(1) // a higher one shows the bar again to those who closed it
+  bar_strong    String    @default("") @db.VarChar(40)
+  bar_text      String    @default("") @db.VarChar(90)
+  bar_link_text String    @default("") @db.VarChar(30)
+  bar_link      String    @default("") @db.VarChar(500)
+  bar_colors    String    @default("green") @db.VarChar(10)
+  own_bg        String    @default("#162c1f") @db.VarChar(7)
+  own_text      String    @default("#eef3e6") @db.VarChar(7)
+  own_strong    String    @default("#e8c96a") @db.VarChar(7)
+  bar_who       String    @default("free") @db.VarChar(10)
+  bar_pro_text  String    @default("") @db.VarChar(60)
+  can_close     Boolean   @default(false)
+  show_days     Boolean   @default(false)
+  first_day     DateTime? @db.Date
+  last_day      DateTime? @db.Date
+  whatsapp_on   Boolean   @default(false)
+  whatsapp      String    @default("") @db.VarChar(30)
+  email         String    @default("")
+  share_image   String    @default("") // an uploads file name, "" = the website's own picture
+  footer_text   String    @default("") @db.VarChar(300)
+  google_text   String    @default("") @db.VarChar(300)
 }
 
 model InnovativeFurnitures {
@@ -429,6 +529,42 @@ model InnovativeFurnitures {
   updated_at        DateTime @updatedAt
 }
 
+// The logos of the homepage's "Supported by" row
+model SupportedLogo {
+  id       Int       @id @default(autoincrement())
+  name     String    @db.VarChar(80)
+  url      String    @default("") @db.VarChar(500)
+  image    String // an uploads file name
+  is_shown Boolean   @default(true)
+  zoom     Int       @default(100)
+  back     String    @default("same") @db.VarChar(10) // "same": the card of the look
+  last_day DateTime? @db.Date // included, UTC
+  order    Int       @default(0) // lowest comes first
+}
+
+// One row (id 1): the words and the look of the row of logos
+model SupportedSection {
+  id          Int     @id @default(1)
+  version     Int     @default(1) // counts saves
+  is_on       Boolean @default(true)
+  title       String  @default("") @db.VarChar(80)
+  text        String  @default("") @db.VarChar(190)
+  button_on   Boolean @default(false)
+  button_text String  @default("Become a supporter") @db.VarChar(40)
+  button_link String  @default("/contact") @db.VarChar(500)
+  layout      String  @default("still") @db.VarChar(10)
+  speed       String  @default("normal") @db.VarChar(10)
+  card        String  @default("dark") @db.VarChar(10)
+  size        String  @default("medium") @db.VarChar(10)
+  colour      String  @default("own") @db.VarChar(10)
+  align       String  @default("center") @db.VarChar(10)
+  cols        Int     @default(5)
+  phone       Int     @default(3)
+  ticks       Boolean @default(true)
+  glow        Boolean @default(true)
+}
+
+// Nothing reads this any more; it goes in the clean-up
 model SupportedBy {
   id                Int      @id @default(autoincrement())
   title             String
@@ -583,7 +719,7 @@ model DownloadDay {
 // Daily counts for the dashboard: searches, missing pages, photo subjects. Purged after 400 days.
 model DayCount {
   id    Int      @id @default(autoincrement())
-  kind  String   @db.VarChar(20) // search | not_found | photo
+  kind  String   @db.VarChar(20) // search | not_found | photo | popup | slide
   name  String   @db.VarChar(191)
   day   DateTime @db.Date
   count Int      @default(1)

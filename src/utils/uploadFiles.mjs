@@ -15,10 +15,28 @@ export const FILE_COLUMNS = {
   slider: ["logo", "image"],
   social: ["icon"],
   innovativeFurnitures: ["bgImg"],
+  supportedLogo: ["image"],
+  // read by the server before this one only: its files stay until the clean-up drops the table
   supportedBy: ["imageOne", "imageTwo", "imageThree", "imageFour", "imageFive"],
   blog: ["image", "bgImage"],
   gallery: ["image"],
+  popup: ["image"],
+  siteSettings: ["share_image"],
 };
+
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"];
+const IMAGE_NAME = /\.(jpe?g|jfif|png|webp|avif|gif)$/i;
+
+// The file sent as `field`, refused unless it is a picture; an SVG only where `allowSvg` says so
+export function pickPicture(files, field, allowSvg = false) {
+  const picture = files.find((f) => f.fieldname === field);
+  // the name too: a file is served by its extension
+  const svg = allowSvg && picture?.mimetype === "image/svg+xml" && /\.svg$/i.test(picture.filename);
+  if (picture && !svg && !(IMAGE_TYPES.includes(picture.mimetype) && IMAGE_NAME.test(picture.filename))) {
+    throw Object.assign(new Error("This file type is not supported."), { status: 400 });
+  }
+  return picture;
+}
 
 const isReferenced = async (name) => {
   const counts = await Promise.all(

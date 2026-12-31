@@ -1,13 +1,11 @@
 import { prisma } from "../../db/prisma.mjs";
-import { removeUploads, oldFiles } from "../../utils/uploadFiles.mjs";
+import { removeUploads, oldFiles, pickPicture } from "../../utils/uploadFiles.mjs";
 import {
   LINKED_ASSET_SELECT,
   parseLinkedIds,
   filterExistingAssetIds,
 } from "../../utils/linkedAssets.mjs";
 
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"];
-const IMAGE_NAME = /\.(jpe?g|jfif|png|webp|avif|gif)$/i;
 const ORDER = [{ position: "asc" }, { id: "desc" }];
 const INCLUDE = {
   assets: {
@@ -49,19 +47,10 @@ const toLinks = async (rawIds) => {
   return ids && (await filterExistingAssetIds(ids)).map((asset_id, position) => ({ asset_id, position }));
 };
 
-const pickImage = (files) => {
-  const image = files.find((f) => f.fieldname === "image");
-  // the name too: a file is served by its extension
-  if (image && !(IMAGE_TYPES.includes(image.mimetype) && IMAGE_NAME.test(image.filename))) {
-    throw fail(400, "This file type is not supported.");
-  }
-  return image;
-};
-
 class GalleryService {
   async createGallery(body = {}, files = []) {
     try {
-      const image = pickImage(files);
+      const image = pickPicture(files, "image");
       if (!image) throw fail(400, "Choose a picture.");
 
       const links = await toLinks(body.asset_ids);
@@ -87,7 +76,7 @@ class GalleryService {
       const before = await this.findItem(id);
       if (!before) return null;
 
-      const image = pickImage(files);
+      const image = pickPicture(files, "image");
       const links = await toLinks(body.asset_ids);
       const gallery = await prisma.gallery.update({
         where: { id: before.id },

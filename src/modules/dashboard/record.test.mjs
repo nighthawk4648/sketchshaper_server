@@ -167,6 +167,7 @@ test("errors are named by their address", () => {
     ["POST", "/api/contact/", "A message was not sent"],
     ["PUT", "/api/assets/12", "Saving in the admin panel failed"],
     ["DELETE", "/api/contact/4", "Saving in the admin panel failed"],
+    ["POST", "/api/popup/again", "Saving in the admin panel failed"],
     ["PUT", "/api/dashboard/goal", "Saving in the admin panel failed"],
     ["POST", "/api/admins/login", "The server could not answer"],
     ["POST", "/api/extension-downloads/increment", "The server could not answer"],

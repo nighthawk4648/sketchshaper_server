@@ -5,66 +5,27 @@ import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { TAG } from "../../utils/cacheTags.mjs";
 
 class SocialController {
-  createSocial = catchError(async (req, res, next) => {
-    const social = await socialService.createSocial({
-      ...req.body,
-      files: req.files,
-    });
-    revalidateFrontend([TAG.social]);
-    const resDoc = responseHandler(201, "Social created successfully", social);
-    res.status(201).json(resDoc);
+  getSite = catchError(async (req, res, next) => {
+    const social = await socialService.getSite();
+    res.status(200).json(responseHandler(200, "Social links retrieved successfully", social));
   });
 
-  updateSocial = catchError(async (req, res, next) => {
-    const social = await socialService.updateSocial(req.params.id, {
-      ...req.body,
-      files: req.files,
-    });
-    revalidateFrontend([TAG.social]);
-    const resDoc = responseHandler(200, "Social updated successfully", social);
-    res.status(200).json(resDoc);
-  });
-
+  // The plain list the live website reads
   getSocials = catchError(async (req, res, next) => {
-    const socials = await socialService.getSocials();
-    const resDoc = responseHandler(
-      200,
-      "Socials retrieved successfully",
-      socials,
-    );
-    res.status(200).json(resDoc);
+    const socials = await socialService.getList();
+    res.status(200).json(responseHandler(200, "Socials retrieved successfully", socials));
   });
 
-  getSocialsByPagination = catchError(async (req, res, next) => {
-    const { page, limit, order } = req.query;
-    const socials = await socialService.getSocialsByPagination({
-      page: parseInt(page) || 1,
-      limit: parseInt(limit) || 10,
-      order,
-    });
-    const resDoc = responseHandler(
-      200,
-      "Socials retrieved successfully",
-      socials,
-    );
-    res.status(200).json(resDoc);
+  getEdit = catchError(async (req, res, next) => {
+    const social = await socialService.getEdit();
+    res.status(200).json(responseHandler(200, "Social links retrieved successfully", social));
   });
 
-  getSocial = catchError(async (req, res, next) => {
-    const social = await socialService.getSocial(req.params.id);
-    const resDoc = responseHandler(
-      200,
-      "Social retrieved successfully",
-      social,
-    );
-    res.status(200).json(resDoc);
-  });
-
-  deleteSocial = catchError(async (req, res, next) => {
-    await socialService.deleteSocial(req.params.id);
+  saveSocials = catchError(async (req, res, next) => {
+    await socialService.save(req.body, req.files, req.admin.canDelete);
     revalidateFrontend([TAG.social]);
-    const resDoc = responseHandler(200, "Social deleted successfully");
-    res.status(200).json(resDoc);
+    const social = await socialService.getEdit();
+    res.status(200).json(responseHandler(200, "Social links saved successfully", social));
   });
 }
 

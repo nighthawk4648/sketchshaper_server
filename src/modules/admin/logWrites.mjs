@@ -92,10 +92,30 @@ export const history = {
   categories: named("Categories", "category", "name"),
   subCategories: named("Sub-categories", "subCategory", "name"),
   blogs: named("Blogs", "blog", "title"),
-  sliders: named("Slider", "slider", "name"),
-  supportedBy: named("Supported by", "supportedBy", "title"),
+  sliders: logWrites({
+    place: "Slider",
+    routes: {
+      "/": () => ({ item: "Homepage slider" }),
+      "/on": ({ req }) => ({ item: `Slider switched ${req.body.is_on ? "on" : "off"}` }),
+    },
+  }),
+  popup: logWrites({
+    place: "Pop-up",
+    routes: {
+      "/": () => ({ item: "Pop-up" }),
+      "/on": ({ req }) => ({ item: `Pop-up switched ${req.body.is_on ? "on" : "off"}` }),
+      "/again": () => ({ action: "changed", item: "Pop-up shown to everyone again" }),
+    },
+  }),
+  supportedBy: logWrites({
+    place: "Supported by",
+    routes: {
+      "/": () => ({ item: "Supported by" }),
+      "/on": ({ req }) => ({ item: `Supported by switched ${req.body.is_on ? "on" : "off"}` }),
+    },
+  }),
   pages: named("Footer pages", "page", "title"),
-  social: named("Social", "social", "name"),
+  social: logWrites({ place: "Social", routes: { "/": () => ({ item: "Social links" }) } }),
   gallery: logWrites({
     place: "Gallery",
     model: "gallery",
@@ -121,7 +141,8 @@ export const history = {
   general: logWrites({
     place: "Application settings",
     routes: {
-      "/application-settings": () => ({ action: "changed", item: "Application settings" }),
+      "/site": () => ({ item: "Application settings" }),
+      "/site/bar": ({ req }) => ({ item: `Announcement bar switched ${req.body.is_on ? "on" : "off"}` }),
       "/about-us": null, // not part of the admin panel
     },
   }),

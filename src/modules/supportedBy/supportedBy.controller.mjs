@@ -5,59 +5,33 @@ import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { TAG } from "../../utils/cacheTags.mjs";
 
 class SupportedByController {
-  createSupportedBy = catchError(async (req, res, next) => {
-
-    const { title, short_description, } = req.body;
-
-    const files = req.files;
-
-    const supportedBy = await supportedByService.createsupportedBy({
-      title,
-      short_description,
-      files, 
-    });
-
-    revalidateFrontend([TAG.supportedBy]);
-
-    const resDoc = responseHandler(201, "supportedBy created successfully", supportedBy);
-    res.status(201).json(resDoc);
-  });
-  
-
-  updateSupportedBy = catchError(async (req, res, next) => {
-    const supportedBy = await supportedByService.updateSupportedBy(req.params.id, {
-      ...req.body,
-      files: req.files,
-    });
-    revalidateFrontend([TAG.supportedBy]);
-    const resDoc = responseHandler(200, "supportedBy updated successfully", supportedBy);
-    res.status(200).json(resDoc);
+  getSite = catchError(async (req, res, next) => {
+    const supportedBy = await supportedByService.getSite();
+    res.status(200).json(responseHandler(200, "supportedBy retrieved successfully", supportedBy));
   });
 
+  // The old shape the live website reads
   getSupportedBy = catchError(async (req, res, next) => {
-    const supportedBy = await supportedByService.getSupportedBy();
-    const resDoc = responseHandler(200, "supportedBy retrieved successfully", supportedBy);
-    res.status(200).json(resDoc);
+    const supportedBy = await supportedByService.getList();
+    res.status(200).json(responseHandler(200, "supportedBy retrieved successfully", supportedBy));
   });
 
-  getSupportedByByPagination = catchError(async (req, res, next) => {
-    const { page, limit, order } = req.query;
-    const supportedBy = await supportedByService.getSupportedByByPagination({ page: parseInt(page), limit: parseInt(limit), order });
-    const resDoc = responseHandler(200, "supportedBy retrieved successfully", supportedBy);
-    res.status(200).json(resDoc);
+  getEdit = catchError(async (req, res, next) => {
+    const supportedBy = await supportedByService.getEdit();
+    res.status(200).json(responseHandler(200, "supportedBy retrieved successfully", supportedBy));
   });
 
-  getSupportedByById = catchError(async (req, res, next) => {
-    const supportedBy = await supportedByService.getSupportedByById(req.params.id);
-    const resDoc = responseHandler(200, "supportedBy retrieved successfully", supportedBy);
-    res.status(200).json(resDoc);
-  });
-
-  deleteSupportedBy = catchError(async (req, res, next) => {
-    await supportedByService.deleteSupportedBy(req.params.id);
+  saveSupportedBy = catchError(async (req, res, next) => {
+    await supportedByService.save(req.body, req.files, req.admin.canDelete);
     revalidateFrontend([TAG.supportedBy]);
-    const resDoc = responseHandler(200, "supportedBy deleted successfully");
-    res.status(200).json(resDoc);
+    const supportedBy = await supportedByService.getEdit();
+    res.status(200).json(responseHandler(200, "supportedBy saved successfully", supportedBy));
+  });
+
+  switchSupportedBy = catchError(async (req, res, next) => {
+    await supportedByService.setOn(req.body?.is_on);
+    revalidateFrontend([TAG.supportedBy]);
+    res.status(200).json(responseHandler(200, "supportedBy switched successfully", { is_on: req.body.is_on }));
   });
 }
 

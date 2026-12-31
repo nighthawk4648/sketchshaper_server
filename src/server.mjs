@@ -15,6 +15,7 @@ import { cleanupFailedUploads } from "./middlewares/uploads/cleanupFailedUploads
 import { startSearchIndexing } from "./modules/search/search.indexer.mjs";
 import { startPhotoSearchPurge } from "./modules/photoSearch/photoSearch.service.mjs";
 import { startTextImageCleanup } from "./modules/textImage/textImage.service.mjs";
+import { loadSupportEmail } from "./modules/siteSettings/siteSettings.service.mjs";
 import { startDownloadPurge } from "./modules/activity/downloads.mjs";
 import { startAdminLogPurge } from "./modules/admin/adminLog.mjs";
 import { recordServerError, startDashboardPurge } from "./modules/dashboard/record.mjs";
@@ -82,6 +83,7 @@ app.listen(config.port, () => {
     `Server is running in ${config.mode} mode at http://${config.host}:${config.port}`,
   );
   checkRevalidateConfig();
+  loadSupportEmail();
   startSearchIndexing();
   startPhotoSearchPurge();
   startTextImageCleanup();

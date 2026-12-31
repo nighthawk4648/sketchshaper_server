@@ -4,14 +4,14 @@ import { prisma } from "../db/prisma.mjs";
 import { plainFields } from "./plainFields.mjs";
 import categoryService from "../modules/category/category.service.mjs";
 import subCategoryService from "../modules/sub-category/sub.category.service.mjs";
-import socialService from "../modules/social/social.service.mjs";
+import pageService from "../modules/page/page.service.mjs";
 
 // Uses the local dev database: throwaway rows, removed at the end
 const name = `plain-test-${Date.now()}`;
-const made = { category: [], social: [] };
+const made = { category: [], page: [] };
 test.after(async () => {
   for (const id of made.category) await prisma.category.deleteMany({ where: { id } });
-  for (const id of made.social) await prisma.social.deleteMany({ where: { id } });
+  for (const id of made.page) await prisma.page.deleteMany({ where: { id } });
   await prisma.$disconnect();
 });
 
@@ -42,8 +42,9 @@ test("saving a category or sub-category never writes to other tables", async () 
 });
 
 test("a file name sent as text is ignored", async () => {
-  const social = await socialService.createSocial({ name, url: "x", files: [{ fieldname: "icon", filename: `${name}.png` }] });
-  made.social.push(social.id);
-  const after = await socialService.updateSocial(social.id, { url: "y", icon: "other.png" });
-  assert.deepEqual([after.url, after.icon], ["y", `${name}.png`]);
+  const files = [{ fieldname: "cover", filename: `${name}.png` }];
+  const page = await pageService.createPage({ title: name, short_description: "x", content: "x", files });
+  made.page.push(page.id);
+  const after = await pageService.updatePage(page.id, { content: "y", cover: "other.png" });
+  assert.deepEqual([after.content, after.cover], ["y", `${name}.png`]);
 });

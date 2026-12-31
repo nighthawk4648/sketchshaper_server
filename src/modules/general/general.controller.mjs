@@ -28,17 +28,6 @@ class GeneralController {
 		res.status(200).json(resDoc);
 	});
 
-	upsertApplicationSettings = catchError(async (req, res, next) => {
-		const settings = await adminService.upsertApplicationSettings({ ...req.body, files: req.files });
-		revalidateFrontend([TAG.general]);
-		const resDoc = responseHandler(
-			200,
-			'Application settings updated successfully',
-			settings
-		);
-		res.status(200).json(resDoc);
-	});
-
 	getApplicationSettings = catchError(async (req, res, next) => {
 		const settings = await adminService.getApplicationSettings();
 		const resDoc = responseHandler(

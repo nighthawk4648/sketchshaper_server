@@ -15,8 +15,10 @@ const uniqueStamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1));
  * Example: "Modern Leather Sofa (2026) #1.PNG" -> "modern-leather-sofa-2026-1-1730398822000.png"
  */
 export function sanitizeFileName(originalName, fallbackFieldname = 'image') {
+  // The field name comes from the request too: no slashes or dots from it
+  const fallback = fallbackFieldname.replace(/[^a-z0-9_-]/gi, '-');
   if (!originalName || typeof originalName !== 'string') {
-    return `${fallbackFieldname}-${uniqueStamp()}`;
+    return `${fallback}-${uniqueStamp()}`;
   }
 
   const parsed = path.parse(originalName);
@@ -33,7 +35,7 @@ export function sanitizeFileName(originalName, fallbackFieldname = 'image') {
 
   // 2. Safe fallback if original filename consisted only of symbols (e.g. "###.png")
   if (!cleanName) {
-    cleanName = fallbackFieldname;
+    cleanName = fallback;
   }
 
   // 3. Limit length to 80 chars to stay safely below MySQL VARCHAR and filesystem limits
@@ -53,6 +55,7 @@ const upload = multer({
   storage: storage,
   limits: {
     fileSize: 100 * 1024 * 1024, // 100MB
+    fieldSize: 5 * 1024 * 1024, // a full Social save has 3MB of text
   }
 });
 

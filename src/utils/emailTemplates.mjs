@@ -3,6 +3,12 @@ import { config } from "../config/config.mjs";
 const site = () => (config.frontend_url || "https://www.sketchshaper.com").replace(/\/+$/, "");
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+// The address members write to. Application settings keeps it current (see siteSettings.service).
+let supportEmail = "support@sketchshaper.com";
+export const setSupportEmail = (address) => {
+  supportEmail = address;
+};
+
 const wrap = (title, lines, link) => ({
   text: `${lines.join("\n\n")}${link ? `\n\n${link}` : ""}\n\n— Sketch shaper`,
   html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#111">
@@ -95,7 +101,7 @@ ${note ? `<p class="em-muted" style="margin:0;font-size:14px;line-height:1.5;col
 <tr><td align="center" style="padding:24px 40px 32px;font-size:12px;line-height:1.6;color:#9ca3af">
 ${socialRow}
 <p style="margin:0 0 8px;color:#9ca3af">${esc(footerReason)}</p>
-<p style="margin:0 0 8px;color:#9ca3af">Sketch shaper &middot; <a href="${esc(site())}" style="color:#9ca3af">${esc(host)}</a> &middot; <a href="mailto:support@sketchshaper.com" style="color:#9ca3af">support@sketchshaper.com</a></p>
+<p style="margin:0 0 8px;color:#9ca3af">Sketch shaper &middot; <a href="${esc(site())}" style="color:#9ca3af">${esc(host)}</a> &middot; <a href="mailto:${esc(supportEmail)}" style="color:#9ca3af">${esc(supportEmail)}</a></p>
 <p style="margin:0;color:#9ca3af">&copy; ${year} Sketch shaper</p>
 </td></tr>
 </table>
@@ -110,7 +116,7 @@ ${socialRow}
     buttons.map((b) => `${b.label}: ${b.url}`).join("\n"),
     ...(note ? [note] : []),
     ...(socials ? [`Follow us: ${SOCIALS.map(([, label, url]) => `${label} ${url}`).join(" · ")}`] : []),
-    `—\nSketch shaper\n${site()}\nsupport@sketchshaper.com`,
+    `—\nSketch shaper\n${site()}\n${supportEmail}`,
   ].join("\n\n");
   return { text, html };
 };
@@ -162,7 +168,7 @@ export const welcomeEmail = (name) => {
       { label: "Start exploring", url: `${site()}/` },
       { label: "Get PRO", url: `${site()}/pricing`, kind: "pro" },
     ],
-    note: "Questions or ideas? Just reply to this email or write to support@sketchshaper.com. We read every message.",
+    note: `Questions or ideas? Just reply to this email or write to ${supportEmail}. We read every message.`,
     socials: true,
     footerReason: "You're receiving this email because you created a Sketch shaper account.",
   });
