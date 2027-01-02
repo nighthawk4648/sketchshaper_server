@@ -21,7 +21,7 @@ export function fillDownloadDays(rows, today, days = 30, { clipToFirst = true } 
 }
 
 // Rows created per UTC day since `since`. Table names come from this fixed list, never from input.
-const COUNT_TABLES = ["SiteUser", "PhotoSearch"];
+const COUNT_TABLES = ["SiteUser"];
 export async function countsByDay(table, since) {
   if (!COUNT_TABLES.includes(table)) throw new Error(`Cannot count days for ${table}`);
   const rows = await prisma.$queryRaw`SELECT DATE(created_at) AS day, COUNT(*) AS count FROM ${Prisma.raw(table)} WHERE created_at >= ${since} GROUP BY DATE(created_at)`;

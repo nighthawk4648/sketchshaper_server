@@ -51,11 +51,11 @@ const newcomer = await makeUser("new", { created_at: ago(60_000), access: "pro",
 
 const downloaded = (user, model, ms, source = "website") =>
   prisma.assetDownload.create({ data: { site_user_id: user.id, asset_id: model.id, source, created_at: ago(ms) } });
-const searched = (user, ms) =>
+const searched = (user, ms, data) =>
   prisma.photoSearch.create({
     data: {
       site_user_id: user.id, created_at: ago(ms), area: false, guess: GUESS, guess_kind: "have", margin: 0.1, best_score: 0.8,
-      results: 4, outcome: "results", thumb: Buffer.from("x"),
+      results: 4, outcome: "results", thumb: Buffer.from("x"), ...data,
     },
   });
 const session = async (user, kind, userAgent, ms, ttlMs = 60_000) => {
@@ -163,6 +163,15 @@ test("a week of one member's activity, newest first, with nothing of anyone else
     type: "payment", at: ago(4 * DAY).toISOString(), id: "new-order", plan: "pro", period: "monthly", kind: "new", paid: 500, currency: "USD",
   });
   assert.deepEqual(open, { type: "checkout", at: ago(5 * DAY).toISOString(), plan: "pro", period: "monthly", offer: true });
+});
+
+test("a search whose photo an admin deleted is not listed, counted or taken as a visit", async () => {
+  sell();
+  const gone = await makeUser("gone");
+  await searched(gone, 3600_000, { thumb: null });
+  await searched(gone, 9 * DAY, { thumb: null }); // the week before
+  const { data } = await activity(gone.id);
+  assert.deepEqual([data.items, data.weekBefore, data.lastActive], [[], { downloads: 0, searches: 0 }, null]);
 });
 
 test("the admin says where the week starts; an odd or too old start means the last 7 UTC days", async () => {

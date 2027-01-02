@@ -73,6 +73,7 @@ export async function memberActivity(id, { from } = {}, now = new Date()) {
   const before = { ...mine, created_at: { gte: beforeStart, lt: start } };
   const latest = { orderBy: { created_at: "desc" } };
   const live = { ...mine, expires_at: { gt: now } };
+  const kept = { thumb: { not: null } }; // a search whose photo an admin deleted is not activity any more
 
   const [downloads, searches, manual, downloadsBefore, searchesBefore, oldest] = await Promise.all([
     prisma.assetDownload.findMany({
@@ -82,19 +83,19 @@ export async function memberActivity(id, { from } = {}, now = new Date()) {
       include: { asset: { select: { id: true, name: true, cover: true, access_type: true, sub_category: { select: { name: true } } } } },
     }),
     prisma.photoSearch.findMany({
-      where: since,
+      where: { ...since, ...kept },
       ...latest,
       take: MAX_ITEMS,
       select: { id: true, created_at: true, guess: true, results: true, outcome: true },
     }),
     prisma.manualPayment.findMany({ where: { ...mine, paid_on: { gte: firstDay(start) } } }),
     prisma.assetDownload.count({ where: before }),
-    prisma.photoSearch.count({ where: before }),
+    prisma.photoSearch.count({ where: { ...before, ...kept } }),
     prisma.assetDownload.findFirst({ orderBy: { created_at: "asc" }, select: { created_at: true } }), // anyone's: since when they are saved
   ]);
   const [lastDownload, lastSearch, lastSignIn, sessions, extensions, account, polar] = await Promise.all([
     prisma.assetDownload.findFirst({ where: mine, ...latest }),
-    prisma.photoSearch.findFirst({ where: mine, ...latest, select: { created_at: true } }),
+    prisma.photoSearch.findFirst({ where: { ...mine, ...kept }, ...latest, select: { created_at: true } }),
     prisma.session.findFirst({ where: { ...mine, kind: { in: ["website", "extension"] } }, ...latest }),
     prisma.session.findMany({ where: { ...live, kind: "website" }, ...latest, select: { user_agent: true } }),
     prisma.session.count({ where: { ...live, kind: "extension" } }),

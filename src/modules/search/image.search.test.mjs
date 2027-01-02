@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { toMeiliScore, toCosine, matchLabel, imageKind, leaderFirst, labelVerdict } from "./image.search.mjs";
+import labels from "./imageLabels.json" with { type: "json" };
 
 test("leaderFirst: the sub-category with the biggest score sum in the top hits goes first, order kept", () => {
   const hit = (id, sub, cosine) => ({ cosine, doc: { id, sub_category_id: sub } });
@@ -48,4 +49,9 @@ test("labelVerdict: missing or off only when the best word beats the best word o
   assert.equal(labelVerdict(query, labels(0.8, 0.7, "off")).verdict, "off");
   const have = labelVerdict(query, labels(0.7, 0.8));
   assert.deepEqual([have.name, have.kind, have.verdict], ["sofa", "have", "go"]);
+});
+
+test("the word list: bathtubs, windows and doors are in the catalog, televisions are not", () => {
+  const kindOf = (name) => labels.find((label) => label.name === name)?.kind;
+  assert.deepEqual(["bathtub", "window", "door", "television"].map(kindOf), ["have", "have", "have", "missing"]);
 });

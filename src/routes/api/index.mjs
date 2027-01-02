@@ -65,7 +65,7 @@ indexRouter.use("/patreon", patreonRouter);
 indexRouter.use("/polar", polarRouter);
 indexRouter.use("/team", teamRouter);
 indexRouter.use("/members", membersRouter);
-indexRouter.use("/photo-searches", photoSearchRouter);
+indexRouter.use("/photo-searches", history.photoSearches, photoSearchRouter);
 indexRouter.use("/site-stats", siteStatsRouter);
 indexRouter.use("/text-images", textImageRouter);
 indexRouter.use("/payments", paymentsRouter);

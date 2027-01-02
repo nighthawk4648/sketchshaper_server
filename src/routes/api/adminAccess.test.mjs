@@ -106,7 +106,8 @@ function ruleFor({ method, path }) {
   if (path === "/admins" || path.startsWith("/admins/")) return { full: true };
   const key = Object.keys(AREA_OF).find((p) => path === p || path.startsWith(`${p}/`));
   assert.ok(key, `${name} is not classified: give it an area, or add it to the public writes`);
-  const removes = (method === "DELETE" && path !== "/assets/cancel/:uploadSessionId") || name === "POST /gallery/delete";
+  const removes =
+    (method === "DELETE" && path !== "/assets/cancel/:uploadSessionId") || ["POST /gallery/delete", "POST /photo-searches/delete"].includes(name);
   return { areas: AREA_OF[key], removes };
 }
 

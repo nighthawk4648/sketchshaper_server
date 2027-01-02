@@ -666,7 +666,7 @@ model ImageVector {
   updated_at DateTime @updatedAt
 }
 
-// Admin log of photo searches: B's guess, the outcome and a small copy of the picture. Purged after 30 days.
+// Admin log of photo searches: B's guess, the outcome and two copies of the picture. Purged after 30 days.
 model PhotoSearch {
   id                 Int      @id @default(autoincrement())
   created_at         DateTime @default(now())
@@ -678,7 +678,8 @@ model PhotoSearch {
   results            Int
   first_sub_category String?  @db.VarChar(191)
   outcome            String   @db.VarChar(20) // results, not_in_catalog, no_match
-  thumb              Bytes    @db.MediumBlob // WebP, longest side 200 px
+  thumb              Bytes?   @db.MediumBlob // WebP, longest side 200 px; empty once an admin deletes the photo
+  photo              Bytes?   @db.MediumBlob // WebP, longest side 768 px; empty for older rows and deleted photos
   site_user_id       Int? // who searched; empty for older rows and deleted accounts
   site_user          SiteUser? @relation(fields: [site_user_id], references: [id], onDelete: SetNull)
 
@@ -716,10 +717,10 @@ model DownloadDay {
   count Int      @default(0)
 }
 
-// Daily counts for the dashboard: searches, missing pages, photo subjects. Purged after 400 days.
+// Daily counts for the dashboard: searches, missing pages, photo subjects and answers. Purged after 400 days.
 model DayCount {
   id    Int      @id @default(autoincrement())
-  kind  String   @db.VarChar(20) // search | not_found | photo | popup | slide
+  kind  String   @db.VarChar(20) // search | not_found | photo | photo_answer | popup | slide
   name  String   @db.VarChar(191)
   day   DateTime @db.Date
   count Int      @default(1)

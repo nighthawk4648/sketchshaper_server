@@ -146,6 +146,12 @@ export const history = {
       "/about-us": null, // not part of the admin panel
     },
   }),
+  photoSearches: logWrites({
+    place: "Photo searches",
+    routes: {
+      "/delete": ({ data }) => (data?.count ? { action: "deleted", item: counted(data.count, "photo") } : null),
+    },
+  }),
   members: logWrites({
     place: "Members",
     model: "siteUser",

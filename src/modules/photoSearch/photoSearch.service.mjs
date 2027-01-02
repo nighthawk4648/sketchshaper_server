@@ -1,11 +1,15 @@
 import sharp from "sharp";
 import { prisma } from "../../db/prisma.mjs";
 import { AuthError } from "../auth/auth.service.mjs";
-import { countsByDay, fillDownloadDays } from "../asset/downloadDays.mjs";
 import { countDay } from "../dashboard/record.mjs";
+import { startOf } from "../dashboard/range.mjs";
+import { ANSWER_WHERE, answerOf, buildReport, downloadMatcher, reportRange, toldWrong } from "./photoReport.mjs";
 
 const KEEP_DAYS = 30;
 const THUMB_SIZE = 200;
+const PHOTO_SIZE = 768;
+const MAX_DELETE = 100;
+const FIT = { fit: "inside", withoutEnlargement: true };
 const DAY = 24 * 60 * 60 * 1000;
 // Guesses that name a thing we have or could make; "off" is a person, a street and so on
 const SUBJECTS = ["have", "missing"];
@@ -16,30 +20,41 @@ export const purgeBefore = (now = new Date()) => new Date(now.getTime() - KEEP_D
 // Called after the answer is sent: never throws, logs no picture data
 export async function recordPhotoSearch({ buffer, area, siteUserId, ...facts }) {
   try {
-    const thumb = await sharp(buffer, { limitInputPixels: 50_000_000 })
-      .resize(THUMB_SIZE, THUMB_SIZE, { fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 70 })
-      .toBuffer();
-    await prisma.photoSearch.create({ data: { ...facts, area, thumb, site_user_id: siteUserId } });
-    if (SUBJECTS.includes(facts.guess_kind)) {
-      const user = siteUserId && (await prisma.siteUser.findUnique({ where: { id: siteUserId }, select: { is_test: true } }));
-      if (!user?.is_test) await countDay("photo", facts.guess);
-    }
+    // Decoded once, turned upright: both copies are made from these pixels
+    const { data, info } = await sharp(buffer, { limitInputPixels: 50_000_000 }).rotate().resize(PHOTO_SIZE, PHOTO_SIZE, FIT).raw().toBuffer({ resolveWithObject: true });
+    const { width, height, channels } = info;
+    const webp = (size, quality) => sharp(data, { raw: { width, height, channels } }).resize(size, size, FIT).webp({ quality }).toBuffer();
+    const [thumb, photo] = await Promise.all([webp(THUMB_SIZE, 70), webp(PHOTO_SIZE, 80)]);
+    await prisma.photoSearch.create({ data: { ...facts, area, thumb, photo, site_user_id: siteUserId } });
+    const user = siteUserId && (await prisma.siteUser.findUnique({ where: { id: siteUserId }, select: { is_test: true } }));
+    if (user?.is_test) return;
+    await countDay("photo_answer", answerOf(facts));
+    if (SUBJECTS.includes(facts.guess_kind)) await countDay("photo", facts.guess);
   } catch (error) {
     console.error("[photo-search-log]", error.message);
   }
 }
 
-// Newest first; never selects the pictures
-const OUTCOMES = ["results", "not_in_catalog", "no_match"];
+// The downloads of these searches' members from `since` on, in one query, and since when anyone's are saved
+async function downloadsFor(searches, since) {
+  const members = [...new Set(searches.map((s) => s.site_user_id).filter(Boolean))];
+  const [downloads, oldest] = await Promise.all([
+    members.length
+      ? prisma.assetDownload.findMany({ where: { site_user_id: { in: members }, created_at: { gte: since } }, select: { site_user_id: true, created_at: true } })
+      : [],
+    prisma.assetDownload.findFirst({ orderBy: { created_at: "asc" }, select: { created_at: true } }),
+  ]);
+  return { downloads, savedSince: oldest?.created_at };
+}
 
+// Newest first, only the ones whose photo is still there; never selects the pictures.
 // Without `withMembers` nobody is named and the member filter is ignored
-export async function listPhotoSearches({ page = 1, limit = 20, guess = "", outcome = "", member = "" } = {}, { withMembers = true } = {}) {
-  // The same 30-day window as the stats
+export async function listPhotoSearches({ page = 1, limit = 20, guess = "", answer = "", member = "" } = {}, { withMembers = true } = {}) {
   const where = {
-    created_at: { gte: purgeBefore() },
+    created_at: { gte: startOf(reportRange().from) }, // the same days as the report
+    thumb: { not: null },
     ...(guess && { guess: String(guess) }),
-    ...(OUTCOMES.includes(outcome) && { outcome }),
+    ...(Object.hasOwn(ANSWER_WHERE, answer) && ANSWER_WHERE[answer]),
     // Anything that is not an id matches nobody, rather than showing everyone's searches
     ...(withMembers && member && { site_user_id: /^\d{1,9}$/.test(member) ? Number(member) : 0 }),
   };
@@ -48,7 +63,7 @@ export async function listPhotoSearches({ page = 1, limit = 20, guess = "", outc
   const [rows, total] = await Promise.all([
     prisma.photoSearch.findMany({
       where,
-      omit: { thumb: true, site_user_id: true },
+      omit: { thumb: true, photo: true, site_user_id: true },
       include: { site_user: { select: { id: true, name: true, email: true } } },
       orderBy: { created_at: "desc" },
       skip: (safePage - 1) * take,
@@ -56,36 +71,59 @@ export async function listPhotoSearches({ page = 1, limit = 20, guess = "", outc
     }),
     prisma.photoSearch.count({ where }),
   ]);
-  const result = rows.map(({ site_user, ...row }) => ({ ...row, member: withMembers ? site_user : null }));
+  const searches = rows.map((row) => ({ site_user_id: row.site_user?.id, created_at: row.created_at }));
+  const { downloads, savedSince } = await downloadsFor(searches, rows.at(-1)?.created_at);
+  const match = downloadMatcher(downloads, savedSince);
+  const result = rows.map(({ site_user, ...row }, i) => ({
+    ...row,
+    answer: answerOf(row),
+    told_wrong: toldWrong(row),
+    ...match(searches[i]),
+    member: withMembers ? site_user : null,
+  }));
   return { result, pagination: { total, totalPages: Math.ceil(total / take) || 1, currentPage: safePage, limit: take } };
 }
 
-export async function photoSearchStats() {
-  const since = purgeBefore();
-  const where = { created_at: { gte: since } };
-  const [guesses, outcomes, offTopic, missing, perDay] = await Promise.all([
-    prisma.photoSearch.groupBy({ by: ["guess", "guess_kind"], where, _count: { _all: true }, orderBy: { _count: { guess: "desc" } } }),
-    prisma.photoSearch.groupBy({ by: ["outcome"], where, _count: { _all: true } }),
-    // A guess that was unsure still searched and may have shown results, so only "off" without results counts
-    prisma.photoSearch.count({ where: { ...where, guess_kind: "off", outcome: { not: "results" } } }),
-    prisma.photoSearch.groupBy({ by: ["guess"], where: { ...where, outcome: "not_in_catalog" }, _count: { _all: true }, orderBy: { _count: { guess: "desc" } } }),
-    countsByDay("PhotoSearch", since),
+export async function photoSearchReport(now = new Date()) {
+  const { from, beforeFrom } = reportRange(now);
+  const since = startOf(from);
+  const answerDays = { kind: "photo_answer" };
+  const [searches, first, beforeSums] = await Promise.all([
+    prisma.photoSearch.findMany({
+      // Deleted photos are counted, test accounts are not
+      where: { created_at: { gte: since }, OR: [{ site_user_id: null }, { site_user: { is_test: false } }] },
+      select: { created_at: true, area: true, guess: true, guess_kind: true, best_score: true, outcome: true, site_user_id: true },
+    }),
+    prisma.dayCount.findFirst({ where: answerDays, orderBy: { day: "asc" }, select: { day: true } }),
+    prisma.dayCount.groupBy({ by: ["name"], where: { ...answerDays, day: { gte: startOf(beforeFrom), lt: since } }, _sum: { count: true } }),
   ]);
-  return {
-    guesses: guesses.map((g) => ({ guess: g.guess, guess_kind: g.guess_kind, count: g._count._all })),
-    outcomes: outcomes.map((o) => ({ outcome: o.outcome, count: o._count._all })),
-    days: KEEP_DAYS,
-    total: outcomes.reduce((sum, o) => sum + o._count._all, 0),
-    offTopic,
-    notInCatalog: missing.map((g) => ({ guess: g.guess, count: g._count._all })),
-    byDay: fillDownloadDays(perDay, new Date(), KEEP_DAYS, { clipToFirst: false }),
-  };
+  return buildReport({
+    searches,
+    ...(await downloadsFor(searches, since)),
+    firstCounted: first?.day,
+    beforeSums: beforeSums.map((row) => ({ name: row.name, count: row._sum.count })),
+    now,
+  });
 }
 
-export async function photoSearchThumb(id) {
-  const row = /^\d+$/.test(String(id)) ? await prisma.photoSearch.findUnique({ where: { id: Number(id) }, select: { thumb: true } }) : null;
-  if (!row) throw new AuthError("Photo search not found", 404);
-  return row.thumb;
+const isId = (n) => Number.isInteger(n) && n > 0 && n <= 2147483647; // ids are INT columns
+
+// `size` "photo" is the large one, which older rows do not have
+export async function photoSearchPicture(id, size) {
+  const number = /^\d+$/.test(String(id)) ? Number(id) : 0;
+  const row = isId(number) ? await prisma.photoSearch.findUnique({ where: { id: number }, select: { thumb: true, photo: size === "photo" } }) : null;
+  const picture = row?.photo ?? row?.thumb;
+  if (!picture) throw new AuthError("Photo search not found", 404);
+  return picture;
+}
+
+// The row stays for the numbers, only its pictures go. `count`: how many still had them
+export async function deletePhotoSearches(ids) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > MAX_DELETE || !ids.every(isId)) {
+    throw new AuthError("ids must be a list of photo search ids.", 400);
+  }
+  const { count } = await prisma.photoSearch.updateMany({ where: { id: { in: ids }, thumb: { not: null } }, data: { thumb: null, photo: null } });
+  return { count };
 }
 
 const purge = () =>

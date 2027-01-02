@@ -15,14 +15,14 @@ const HAVE = [
   "bed", "chair", "armchair", "office chair", "sofa", "table", "desk", "coffee table", "lamp", "pendant light", "wall lamp", "chandelier",
   "cabinet", "dresser", "bookshelf", "nightstand", "potted plant", "vase", "wall clock", "coffee machine", "vending machine", "refrigerator",
   "microwave oven", "tv stand", "wood texture", "stone wall", "brick wall", "concrete wall", "plaster wall", "tiles", "marble", "fabric",
-  "leather", "soil", "asphalt", "metal sheet", "living room", "bedroom", "dining room",
+  "leather", "soil", "asphalt", "metal sheet", "living room", "bedroom", "dining room", "bathtub", "window", "door",
 ];
 // name: plural shown in "We don't have <plural> yet"
 const MISSING = {
-  mirror: "mirrors", cushion: "cushions", rug: "rugs", curtain: "curtains", window: "windows", door: "doors", "framed picture": "framed pictures",
+  mirror: "mirrors", cushion: "cushions", rug: "rugs", curtain: "curtains", "framed picture": "framed pictures",
   poster: "posters", whiteboard: "whiteboards", television: "TVs", "computer monitor": "computer monitors", laptop: "laptops",
   keyboard: "keyboards", fireplace: "fireplaces", radiator: "radiators", basket: "baskets", books: "books", towel: "towels",
-  blanket: "blankets", stairs: "stairs", bicycle: "bicycles", "ceiling fan": "ceiling fans", bathtub: "bathtubs", toilet: "toilets",
+  blanket: "blankets", stairs: "stairs", bicycle: "bicycles", "ceiling fan": "ceiling fans", toilet: "toilets",
 };
 const OFF = ["person", "animal", "vehicle", "food", "landscape", "city", "sports", "street sign"];
 

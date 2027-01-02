@@ -96,7 +96,14 @@ test("a download becomes a step once per saved row", async () => {
   assert.deepEqual([row.count, row.asset_id], [1, asset.id]);
 });
 
-test("a photo search counts the thing looked for, not off-topic pictures or test accounts", async () => {
+test("a photo search counts the thing looked for, not off-topic pictures or test accounts", async (t) => {
+  // The daily answers are shared with the real ones: what these searches add is taken back
+  t.after(async () => {
+    for (const [name, count] of [["none", 2], ["missing", 1], ["off", 1]]) {
+      await prisma.$executeRaw`UPDATE DayCount SET count = count - ${count} WHERE kind = 'photo_answer' AND name = ${name} AND day = UTC_DATE()`;
+    }
+    await prisma.dayCount.deleteMany({ where: { kind: "photo_answer", count: { lte: 0 } } });
+  });
   const picture = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#c33" } }).png().toBuffer();
   const search = (guess, guess_kind, siteUserId) =>
     recordPhotoSearch({ buffer: picture, area: false, siteUserId, guess, guess_kind, margin: 0.1, results: 0, outcome: "no_match" });
@@ -167,6 +174,7 @@ test("errors are named by their address", () => {
     ["POST", "/api/contact/", "A message was not sent"],
     ["PUT", "/api/assets/12", "Saving in the admin panel failed"],
     ["DELETE", "/api/contact/4", "Saving in the admin panel failed"],
+    ["POST", "/api/photo-searches/delete", "Saving in the admin panel failed"],
     ["POST", "/api/popup/again", "Saving in the admin panel failed"],
     ["PUT", "/api/dashboard/goal", "Saving in the admin panel failed"],
     ["POST", "/api/admins/login", "The server could not answer"],
