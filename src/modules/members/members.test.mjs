@@ -13,7 +13,6 @@ import { countsByDay } from "../asset/downloadDays.mjs";
 // Uses the local dev database: throwaway accounts tagged with this run's stamp, removed at the end
 const stamp = Date.now();
 const mail = (n) => `mb-test-${stamp}-${n}@example.test`;
-const TIER = `Tier ${stamp}`;
 const fakeReq = { ip: "1.1.1.1", get: () => "test" };
 const DAY = 86400_000;
 
@@ -23,24 +22,11 @@ const adminCookie = `${ADMIN_COOKIE}=${adminToken}`;
 
 const plain = await prisma.siteUser.create({ data: { email: mail("plain"), password: "hash", email_verified_at: new Date() } });
 const googler = await prisma.siteUser.create({ data: { email: mail("google"), google_id: `g-${stamp}` } });
-const patron = await prisma.siteUser.create({
-  data: {
-    email: mail("patron"),
-    name: "Pat Ron",
-    patreon_link: {
-      create: {
-        patreon_id: `mb-${stamp}`,
-        access_token_enc: "unused",
-        refresh_token_enc: "unused",
-        token_expires_at: new Date(Date.now() + DAY),
-        is_active_patron: true,
-        pledge_amount_cents: 700,
-        membership_tier: TIER,
-        last_verified_at: new Date(), // fresh, so no Patreon call is made
-      },
-    },
-  },
+const polarPlan = (n, plan = "pro", status = "active") => ({
+  create: { polar_subscription_id: `mb-${stamp}-${n}`, polar_customer_id: "unused", plan, period: "monthly", status, last_event_at: new Date() },
 });
+const payer = await prisma.siteUser.create({ data: { email: mail("payer"), name: "Pay Er", polar_subscriptions: polarPlan("payer") } });
+const setPayerPlan = (data) => prisma.polarSubscription.update({ where: { polar_subscription_id: `mb-${stamp}-payer` }, data });
 
 const app = express();
 app.use(express.json());
@@ -84,13 +70,12 @@ test("only an admin session gets in: no cookie, or a visitor's session, is refus
 
 test("the list shows every kind of account, how they sign in and where PRO comes from, and no secrets", async () => {
   const data = await list("filter=all");
-  assert.deepEqual(emailsOf(data), [mail("google"), mail("patron"), mail("plain")]);
+  assert.deepEqual(emailsOf(data), [mail("google"), mail("payer"), mail("plain")]);
   const byEmail = Object.fromEntries(data.result.map((m) => [m.email, m]));
   assert.deepEqual(byEmail[mail("plain")].signInMethods, ["email"]);
   assert.deepEqual(byEmail[mail("google")].signInMethods, ["google"]);
-  assert.deepEqual(byEmail[mail("patron")].signInMethods, ["patreon"]);
-  assert.equal(byEmail[mail("patron")].proSource, "patreon");
-  assert.equal(byEmail[mail("patron")].patreon.tier, TIER);
+  assert.deepEqual(byEmail[mail("payer")].signInMethods, []);
+  assert.equal(byEmail[mail("payer")].proSource, "polar");
   assert.equal(byEmail[mail("plain")].isPro, false);
   const raw = JSON.stringify(data);
   assert.doesNotMatch(raw, /password|token_enc|"hash"/);
@@ -104,10 +89,11 @@ test("the page size can be large (View All) but not unlimited, and a page holds 
   assert.equal(second.pagination.totalPages, 2);
 });
 
-test("filters: pro, free, patreon", async () => {
-  assert.deepEqual(emailsOf(await list("filter=pro")), [mail("patron")]);
+test("filters: pro, free, polar; an unknown one is no filter", async () => {
+  assert.deepEqual(emailsOf(await list("filter=pro")), [mail("payer")]);
   assert.deepEqual(emailsOf(await list("filter=free")), [mail("google"), mail("plain")]);
-  assert.deepEqual(emailsOf(await list("filter=patreon")), [mail("patron")]);
+  assert.deepEqual(emailsOf(await list("filter=polar")), [mail("payer")]);
+  assert.deepEqual(emailsOf(await list("filter=gone")), [mail("google"), mail("payer"), mail("plain")]);
 });
 
 test("the list shows who agreed to emails, and the emails filter keeps only them", async () => {
@@ -130,7 +116,7 @@ test("manual PRO makes an email or Google account PRO, shows on the website, and
   assert.equal(set.body.data.proSource, "manual");
   assert.equal(set.body.data.accessTier, "Sponsor");
   assert.equal(set.body.data.accessNote, "Paid via WhatsApp");
-  assert.equal(await isPro(googler.id, { refresh: true }), true);
+  assert.equal(await isPro(googler.id), true);
   assert.equal((await proStatus(googler.id)).isPro, true);
   assert.deepEqual(emailsOf(await list("filter=manual")), [mail("google")]);
 
@@ -151,40 +137,42 @@ test("manual PRO makes an email or Google account PRO, shows on the website, and
   assert.equal(await isPro(googler.id), false);
 });
 
-test("blocked beats an active Patreon pledge, survives a Patreon re-check, and normal gives it back", async () => {
-  await setAccess(patron.id, { access: "blocked" });
-  assert.equal(await isPro(patron.id, { refresh: true }), false);
-  const status = await proStatus(patron.id);
+test("blocked beats an active Polar plan, survives a Polar update, and normal gives it back", async () => {
+  await setAccess(payer.id, { access: "blocked" });
+  assert.equal(await isPro(payer.id), false);
+  const status = await proStatus(payer.id);
   assert.equal(status.isPro, false);
   assert.equal(status.proSource, "blocked");
   assert.equal(status.membershipTier, null);
-  assert.deepEqual(emailsOf(await list("filter=blocked")), [mail("patron")]);
+  assert.deepEqual(emailsOf(await list("filter=blocked")), [mail("payer")]);
   assert.deepEqual(emailsOf(await list("filter=pro")), []);
 
-  // Patreon still says active (as a re-check would): still blocked
-  await prisma.patreonLink.update({ where: { patreon_id: `mb-${stamp}` }, data: { is_active_patron: true } });
-  assert.equal(await isPro(patron.id), false);
+  // Polar still says active (as the next webhook would): still blocked
+  await setPayerPlan({ status: "active", last_event_at: new Date() });
+  assert.equal(await isPro(payer.id), false);
 
-  await setAccess(patron.id, { access: "normal" });
-  assert.equal(await isPro(patron.id), true);
+  await setAccess(payer.id, { access: "normal" });
+  assert.equal(await isPro(payer.id), true);
 });
 
 test("Early Access members are ad-free but not PRO: downloads, website status and the admin filters agree", async () => {
   // By hand
   await setAccess(plain.id, { access: "pro", tier: "Early Access" });
-  assert.equal(await isPro(plain.id, { refresh: true }), false, "no PRO model downloads");
+  assert.equal(await isPro(plain.id), false, "no PRO model downloads");
   const manual = await proStatus(plain.id);
   assert.equal(manual.isPro, false);
   assert.equal(manual.adFree, true);
 
-  // From Patreon (fresh status, so no Patreon call)
-  await prisma.patreonLink.update({ where: { patreon_id: `mb-${stamp}` }, data: { membership_tier: "early access" } });
-  assert.equal(await isPro(patron.id, { refresh: true }), false);
-  const viaPatreon = await proStatus(patron.id);
-  assert.equal(viaPatreon.adFree, true);
-  assert.equal(viaPatreon.membershipTier, "early access");
+  // From Polar
+  await setPayerPlan({ plan: "early_access" });
+  assert.equal(await isPro(payer.id), false);
+  const viaPolar = await proStatus(payer.id);
+  assert.equal(viaPolar.adFree, true);
+  assert.equal(viaPolar.membershipTier, "Early Access");
 
-  assert.deepEqual(emailsOf(await list("filter=adfree")), [mail("patron"), mail("plain")]);
+  assert.deepEqual(emailsOf(await list("filter=adfree")), [mail("payer"), mail("plain")]);
+  assert.deepEqual(emailsOf(await list("access=adfree&source=polar")), [mail("payer")]);
+  assert.deepEqual(emailsOf(await list("access=adfree&source=manual")), [mail("plain")]);
   assert.deepEqual(emailsOf(await list("filter=pro")), []);
   assert.deepEqual(emailsOf(await list("filter=free")), [mail("google")]);
   const member = (await call(`/${plain.id}`)).body.data;
@@ -194,8 +182,8 @@ test("Early Access members are ad-free but not PRO: downloads, website status an
   // Moving up a tier gives PRO back
   await setAccess(plain.id, { access: "pro", tier: "Sketch shaper-Pro" });
   assert.equal(await isPro(plain.id), true);
-  await prisma.patreonLink.update({ where: { patreon_id: `mb-${stamp}` }, data: { membership_tier: TIER } });
-  assert.equal(await isPro(patron.id), true);
+  await setPayerPlan({ plan: "pro" });
+  assert.equal(await isPro(payer.id), true);
   await setAccess(plain.id, { access: "normal" });
 });
 
@@ -210,13 +198,12 @@ test("bad input is refused with a clear message", async () => {
   assert.equal(await isPro(plain.id), false, "nothing changed");
 });
 
-test("dashboard numbers come from the database and use the real tier names", async () => {
+test("dashboard numbers come from the database", async () => {
   const stats = (await call("/stats")).body.data;
-  const tier = stats.patreon.tiers.find((t) => t.name === TIER);
-  assert.equal(tier.count, 1);
-  assert.equal(tier.pledgeCents, 700);
   assert.ok(stats.accounts.total >= 3);
-  assert.ok(stats.patreon.activePatrons >= 1);
+  assert.deepEqual(Object.keys(stats), ["accounts", "signInMethods", "people"]);
+  assert.deepEqual(Object.keys(stats.signInMethods), ["email", "google"]);
+  assert.deepEqual(Object.keys(stats.people.proBySource), ["manual", "polar", "team"]);
   assert.equal(stats.accounts.free, stats.accounts.total - stats.accounts.pro - stats.accounts.adFree);
 });
 
@@ -224,34 +211,33 @@ test("the PRO rule itself", () => {
   const now = new Date();
   const later = new Date(now.getTime() + DAY);
   const earlier = new Date(now.getTime() - DAY);
-  const active = { is_active_patron: true };
+  const active = { polar_subscriptions: [{ plan: "pro", status: "active" }] };
   const pro = (proSource) => ({ isPro: true, adFree: true, proSource });
   const nothing = (proSource) => ({ isPro: false, adFree: false, proSource });
-  assert.deepEqual(accessOf({ access: "normal" }, null, now), nothing(null));
-  assert.deepEqual(accessOf({ access: "normal" }, active, now), pro("patreon"));
-  assert.deepEqual(accessOf({ access: "pro" }, null, now), pro("manual"));
-  assert.deepEqual(accessOf({ access: "pro", access_until: later }, null, now), pro("manual"));
-  assert.deepEqual(accessOf({ access: "pro", access_until: earlier }, null, now), nothing(null));
-  assert.deepEqual(accessOf({ access: "pro", access_until: earlier }, active, now), pro("patreon"));
-  assert.deepEqual(accessOf({ access: "blocked" }, active, now), nothing("blocked"));
+  assert.deepEqual(accessOf({ access: "normal" }, now), nothing(null));
+  assert.deepEqual(accessOf({ access: "normal", ...active }, now), pro("polar"));
+  assert.deepEqual(accessOf({ access: "pro" }, now), pro("manual"));
+  assert.deepEqual(accessOf({ access: "pro", access_until: later }, now), pro("manual"));
+  assert.deepEqual(accessOf({ access: "pro", access_until: earlier }, now), nothing(null));
+  assert.deepEqual(accessOf({ access: "pro", access_until: earlier, ...active }, now), pro("polar"));
+  assert.deepEqual(accessOf({ access: "blocked", ...active }, now), nothing("blocked"));
 });
 
-test("Early Access only removes ads: by hand or from Patreon, whatever the spelling; other tiers stay PRO", () => {
+test("Early Access only removes ads: by hand or from Polar, whatever the spelling; other tiers stay PRO", () => {
   const now = new Date();
-  const early = { is_active_patron: true, membership_tier: " early ACCESS " };
-  assert.deepEqual(accessOf({ access: "pro", access_tier: "Early Access" }, null, now), { isPro: false, adFree: true, proSource: "manual" });
-  assert.deepEqual(accessOf({ access: "normal" }, early, now), { isPro: false, adFree: true, proSource: "patreon" });
+  const early = { polar_subscriptions: [{ plan: "early_access", status: "active" }] };
+  assert.deepEqual(accessOf({ access: "pro", access_tier: " early ACCESS " }, now), { isPro: false, adFree: true, proSource: "manual" });
+  assert.deepEqual(accessOf({ access: "normal", ...early }, now), { isPro: false, adFree: true, proSource: "polar" });
   for (const tier of ["Sketch shaper-Pro", "Sponsor", null]) {
-    assert.equal(accessOf({ access: "pro", access_tier: tier }, null, now).isPro, true, `manual ${tier}`);
-    assert.equal(accessOf({ access: "normal" }, { is_active_patron: true, membership_tier: tier }, now).isPro, true, `patron ${tier}`);
+    assert.equal(accessOf({ access: "pro", access_tier: tier }, now).isPro, true, `manual ${tier}`);
   }
-  // Early Access set by hand does not hide a PRO pledge on Patreon
-  const proPledge = { is_active_patron: true, membership_tier: "Sponsor" };
-  assert.deepEqual(accessOf({ access: "pro", access_tier: "Early Access" }, proPledge, now), { isPro: true, adFree: true, proSource: "patreon" });
-  assert.deepEqual(accessOf({ access: "blocked", access_tier: "Early Access" }, early, now), { isPro: false, adFree: false, proSource: "blocked" });
+  // Early Access set by hand does not hide a PRO plan on Polar
+  const proPlan = { polar_subscriptions: [{ plan: "pro", status: "active" }] };
+  assert.deepEqual(accessOf({ access: "pro", access_tier: "Early Access", ...proPlan }, now), { isPro: true, adFree: true, proSource: "polar" });
+  assert.deepEqual(accessOf({ access: "blocked", access_tier: "Early Access", ...early }, now), { isPro: false, adFree: false, proSource: "blocked" });
 });
 
-// ----- Payments made outside Patreon -----
+// ----- Payments made outside the website checkout -----
 
 const pay = (id, body) => call(`/${id}/payments`, { method: "POST", body });
 const today = new Date().toISOString().slice(0, 10);
@@ -332,20 +318,10 @@ test("payments: an account with payments cannot be deleted, so money records nev
 let extras;
 const extraMembers = async () => {
   extras ??= (async () => {
-    const link = (n, extra) => ({
-      create: {
-        patreon_id: `mb-${stamp}-${n}`,
-        access_token_enc: "unused",
-        refresh_token_enc: "unused",
-        token_expires_at: new Date(Date.now() + DAY),
-        last_verified_at: new Date(),
-        ...extra,
-      },
-    });
     const make = (n, data) => prisma.siteUser.create({ data: { email: mail(n), ...data } });
     return {
-      manualPatron: await make("manual-patron", { access: "pro", patreon_link: link("mp", { is_active_patron: true, membership_tier: TIER }) }),
-      lapsed: await make("lapsed", { patreon_link: link("lapsed", { is_active_patron: false, membership_tier: TIER }) }),
+      manualPayer: await make("manual-payer", { access: "pro", polar_subscriptions: polarPlan("mp") }),
+      lapsed: await make("lapsed", { polar_subscriptions: polarPlan("lapsed", "pro", "canceled") }),
       adFreeHand: await make("adfree-hand", { access: "pro", access_tier: "Early Access" }),
       blockedOne: await make("blocked", { access: "blocked" }),
     };
@@ -362,25 +338,23 @@ test("access tabs: free leaves out blocked, blocked lists only blocked", async (
 });
 
 test("source on PRO follows where access comes from", async () => {
-  const { manualPatron } = await extraMembers();
+  const { manualPayer } = await extraMembers();
   const manual = emailsOf(await list("access=pro&source=manual"));
-  assert.ok(manual.includes(manualPatron.email));
-  assert.ok(!manual.includes(patron.email));
-  const fromPatreon = emailsOf(await list("access=pro&source=patreon"));
-  assert.ok(fromPatreon.includes(patron.email));
-  assert.ok(!fromPatreon.includes(manualPatron.email), "PRO by hand counts once, under by hand");
-  assert.deepEqual(emailsOf(await list("access=pro&source=polar")), []);
+  assert.ok(manual.includes(manualPayer.email));
+  assert.ok(!manual.includes(payer.email));
+  assert.deepEqual(emailsOf(await list("access=pro&source=polar")), [payer.email], "PRO by hand counts once, under by hand");
+  assert.deepEqual(emailsOf(await list("access=pro&source=gone")), emailsOf(await list("access=pro")), "unknown source");
 });
 
-test("source on Free means has the connection, so lapsed patrons are found", async () => {
+test("source on Free means has the connection, so ended Polar plans are found", async () => {
   const { lapsed } = await extraMembers();
-  assert.ok(emailsOf(await list("access=free&source=patreon")).includes(lapsed.email));
+  assert.ok(emailsOf(await list("access=free&source=polar")).includes(lapsed.email));
 });
 
 test("source on Ad-free: set by hand", async () => {
   const { adFreeHand } = await extraMembers();
   assert.deepEqual(emailsOf(await list("access=adfree&source=manual")), [adFreeHand.email]);
-  assert.deepEqual(emailsOf(await list("access=adfree&source=patreon")), []);
+  assert.deepEqual(emailsOf(await list("access=adfree&source=polar")), []);
 });
 
 test("emails picker combines with the tab", async () => {
@@ -463,7 +437,7 @@ test("source Studio team: access from a team on PRO, listed in a team on other t
   assert.deepEqual(await source("pro", "team"), emails(t.mate, t.early));
   assert.deepEqual(await source("all", "team"), emails(t.mate, t.waiting, t.blocked, t.early));
   assert.deepEqual(await source("free", "team"), emails(t.waiting));
-  for (const other of ["manual", "patreon", "polar"]) assert.ok(!(await source("pro", other)).includes(t.mate.email), other);
+  for (const other of ["manual", "polar"]) assert.ok(!(await source("pro", other)).includes(t.mate.email), other);
 });
 
 test("people numbers add up and match the lists", async () => {
@@ -475,7 +449,7 @@ test("people numbers add up and match the lists", async () => {
   // The whole table, not just this run's accounts, so the stamp search is not used. Other test files add accounts
   // at the same time, so compare only when the numbers did not change while the lists were read.
   const total = async (query) => (await call(`?${query}`)).body.data.pagination.total;
-  const sources = ["manual", "patreon", "polar", "team"];
+  const sources = ["manual", "polar", "team"];
   let snapshot;
   for (let tries = 0; tries < 60; tries++) {
     if (tries) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -490,8 +464,8 @@ test("people numbers add up and match the lists", async () => {
   }
   assert.ok(snapshot, "the members table kept changing");
   // Checked here: the counts are separate queries, so a changing table can leave one answer out of step
-  const { manual, patreon, polar, team } = snapshot.people.proBySource;
-  assert.equal(manual + patreon + polar + team, snapshot.people.pro);
+  const { manual, polar, team } = snapshot.people.proBySource;
+  assert.equal(manual + polar + team, snapshot.people.pro);
   for (const source of sources) assert.equal(snapshot.people.proBySource[source], snapshot.lists[source], source);
   assert.equal(snapshot.people.free, snapshot.lists.free);
   assert.equal(people.signupsByDay.length, 30);

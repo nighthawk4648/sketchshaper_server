@@ -14,7 +14,7 @@ export class SignInError extends Error {
   }
 }
 
-// Shared by every "sign in with another service" (Patreon, Google): finds or creates the visitor for an
+// Shared by every "sign in with another service" (Google today): finds or creates the visitor for an
 // identity the service vouches for. `emailVerified` is the SERVICE's word that the address belongs to them.
 //   currentUserId   set when someone already signed in is connecting the service to their account
 //   unverifiedCode  the error to show when we would have to link by an email the service did not verify
@@ -31,7 +31,6 @@ export async function resolveAccount({ currentUserId = null, email, name, emailV
       // Whoever registered this address never proved they own it, so what they attached cannot be trusted
       await prisma.siteUser.update({ where: { id: user.id }, data: { password: null, google_id: null } });
       await deleteSiteUserSessions(user.id);
-      await prisma.patreonLink.deleteMany({ where: { site_user_id: user.id } });
     }
   }
 

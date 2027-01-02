@@ -1,10 +1,11 @@
-import { describe, it, beforeEach, afterEach, mock } from 'node:test';
+import { describe, it, beforeEach, afterEach, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { format } from 'node:util';
 import express from 'express';
 import multer from 'multer';
 import catchError from './catchError.mjs';
 import globalErrorHandler from './globalErrorHandler.mjs';
+import { prisma } from '../../db/prisma.mjs';
 
 const GENERAL = 'Something went wrong on our server.';
 
@@ -31,6 +32,7 @@ describe('globalErrorHandler', () => {
   let logged;
   beforeEach(() => (logged = mock.method(console, 'error', () => {})));
   afterEach(() => mock.restoreAll());
+  after(() => prisma.$disconnect());
 
   it('handles Prisma unique constraint collision (P2002) with 409 status', () => {
     let capturedStatus = null;
@@ -125,6 +127,32 @@ describe('globalErrorHandler', () => {
     for (const [props, status, message] of cases) {
       const out = run(props);
       assert.deepEqual([out.status, out.body.code, out.body.message], [status, status, message]);
+    }
+  });
+
+  it('answers 404 for an id no row can have, and 500 for any other query Prisma refuses', async () => {
+    // Prisma's own errors, so a change in their wording is noticed. None of these queries reaches the database.
+    const answerTo = async (query) => {
+      const out = run(await query().then(() => assert.fail('the query should be refused'), (err) => err));
+      return [out.status, out.body.message];
+    };
+    for (const query of [
+      () => prisma.blog.findUnique({ where: { id: parseInt('9999999999999999999') } }),
+      () => prisma.blog.findUnique({ where: { id: parseInt('abc') } }),
+      () => prisma.category.delete({ where: { id: NaN } }),
+      () => prisma.page.update({ where: { id: NaN }, data: {} }),
+    ]) {
+      assert.deepEqual(await answerTo(query), [404, 'This was not found.'], String(query));
+    }
+    for (const query of [
+      () => prisma.blog.findMany({ where: { nope: 1 } }),
+      () => prisma.blog.findUnique({ where: { id: undefined } }),
+      () => prisma.blog.findUnique({ where: { id: 'abc' } }),
+      () => prisma.blog.findMany({ skip: NaN }),
+      () => prisma.blog.create({ data: {} }),
+      () => prisma.subCategory.create({ data: { name: 'x', short_description: 'x', category_id: 1e19 } }),
+    ]) {
+      assert.deepEqual(await answerTo(query), [500, GENERAL], String(query));
     }
   });
 

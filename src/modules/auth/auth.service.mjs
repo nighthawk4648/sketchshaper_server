@@ -82,14 +82,13 @@ class AuthService {
         await sendQuietly(existing.email, templates.alreadyRegistered());
       } else {
         // Nobody has proven they own this address yet, so the newest sign-up replaces whatever an
-        // earlier one left behind (password, sessions, Patreon link). Otherwise someone could sign up
+        // earlier one left behind (password, sessions, Google sign-in). Otherwise someone could sign up
         // with a stranger's email first and keep access after the real owner signs up and confirms.
         await prisma.siteUser.update({
           where: { id: existing.id },
-          data: { password: await bcrypt.hash(password, 10), name, ...optInFields(marketingOptIn) },
+          data: { password: await bcrypt.hash(password, 10), name, google_id: null, ...optInFields(marketingOptIn) },
         });
         await deleteSiteUserSessions(existing.id);
-        await prisma.patreonLink.deleteMany({ where: { site_user_id: existing.id } });
         const token = await issueToken(existing.id, "verify", VERIFY_TTL_MS);
         await sendQuietly(existing.email, templates.verifyEmail(token));
       }
@@ -170,11 +169,11 @@ class AuthService {
   async resetPassword({ token, password }) {
     const userId = await consumeToken(token, "reset");
     const before = await prisma.siteUser.findUnique({ where: { id: userId } });
-    // A Patreon account attached before anyone proved they own this mailbox cannot be trusted either
-    if (!before.email_verified_at) {
-      await prisma.patreonLink.deleteMany({ where: { site_user_id: userId } });
-    }
-    await prisma.siteUser.update({ where: { id: userId }, data: { password: await bcrypt.hash(password, 10) } });
+    // A Google account attached before anyone proved they own this mailbox cannot be trusted either
+    await prisma.siteUser.update({
+      where: { id: userId },
+      data: { password: await bcrypt.hash(password, 10), ...(!before.email_verified_at && { google_id: null }) },
+    });
     // Opening the link proves they own the mailbox
     const user = await confirmEmail(userId);
     // The reset link confirmed the address just now (like verifyEmail), so an opted-in member joins the list

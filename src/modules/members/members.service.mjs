@@ -13,6 +13,7 @@ import {
 import { isCurrency, toMinorUnits } from "../../utils/money.mjs";
 import { countsByDay, fillDownloadDays } from "../asset/downloadDays.mjs";
 import { escapeLike } from "../../utils/likeEscape.mjs";
+import { pageParams } from "../../utils/pageParams.mjs";
 
 const ACCESS = ["normal", "pro", "blocked"];
 const DAY_MS = 86400_000;
@@ -31,19 +32,18 @@ const teamEmails = async () => [...new Set((await liveTeamRows()).map((r) => r.e
 const inTeam = (team) => ({ email: { in: team } });
 const teamAccess = (team) => ({ ...inTeam(team), email_verified_at: { not: null } });
 const manualPro = (now) => ({ AND: [manualActive(now), notAdFreeTier("access_tier")] });
-const patronPro = () => ({ patreon_link: { is: { is_active_patron: true, ...notAdFreeTier("membership_tier") } } });
 const proWhere = (now, team) => ({
   access: { not: "blocked" },
-  OR: [manualPro(now), patronPro(), polarLive(POLAR_PRO_PLANS), teamAccess(team)],
+  OR: [manualPro(now), polarLive(POLAR_PRO_PLANS), teamAccess(team)],
 });
 // Access in any tier, PRO or ad-free only: paid for, set by hand, or from a team
 const payingWhere = (now, team) => ({
   access: { not: "blocked" },
-  OR: [manualActive(now), { patreon_link: { is: { is_active_patron: true } } }, polarLive(), teamAccess(team)],
+  OR: [manualActive(now), polarLive(), teamAccess(team)],
 });
 // The homepage starts from totals the owner gave for 2022 up to this day (START_NUMBERS in the website); only newer ones are added
 export const NUMBERS_SINCE = new Date("2026-12-19T00:00:00Z");
-// First paid on Polar since then, even if they cancelled later. Patreon is closed to new buyers, so a patron here is not new.
+// First paid on Polar since then, even if they cancelled later
 const UNPAID_STATUSES = ["incomplete", "incomplete_expired", "trialing"];
 export const newPaidWhere = () => ({
   polar_subscriptions: {
@@ -58,7 +58,6 @@ const FILTERS = {
   pro: proWhere,
   adfree: adFreeWhere,
   free: (now, team) => ({ NOT: payingWhere(now, team) }),
-  patreon: () => ({ patreon_link: { isNot: null } }),
   polar: () => ({ polar_subscriptions: { some: {} } }),
   manual: () => ({ access: "pro" }),
   team: (now, team) => inTeam(team),
@@ -83,22 +82,17 @@ export const accessWhere = (access, now, team) => {
 };
 
 // On PRO and Ad-free, Source is where the access comes from (same precedence as accessOf); on other tabs it is
-// whether the member has that connection at all, which still finds lapsed patrons and ended Polar plans.
+// whether the member has that connection at all, which still finds ended Polar plans.
 export const sourceWhere = (access, source, now, team) => {
-  if (!["patreon", "polar", "manual", "team"].includes(source)) return {};
+  if (!["polar", "manual", "team"].includes(source)) return {};
   if (access === "pro") {
     if (source === "manual") return manualPro(now);
-    if (source === "patreon") return { AND: [{ NOT: manualPro(now) }, patronPro()] };
-    const rest = [{ NOT: manualPro(now) }, { NOT: patronPro() }];
+    const rest = [{ NOT: manualPro(now) }];
     if (source === "polar") return { AND: [...rest, polarLive(POLAR_PRO_PLANS)] };
     return { AND: [...rest, { NOT: polarLive(POLAR_PRO_PLANS) }, teamAccess(team)] };
   }
   if (source === "team") return inTeam(team);
-  if (access === "adfree") {
-    const activePatron = { patreon_link: { is: { is_active_patron: true } } };
-    if (source === "manual") return manualActive(now);
-    return { AND: [{ NOT: manualActive(now) }, source === "patreon" ? activePatron : { NOT: activePatron }] };
-  }
+  if (access === "adfree") return source === "manual" ? manualActive(now) : { NOT: manualActive(now) };
   return FILTERS[source](now, team);
 };
 
@@ -106,15 +100,13 @@ export const emailsWhere = (emails) => (emails === "yes" ? { marketing_opt_in: t
 
 // Everything memberShape reads; team_members is the list the account keeps as a Studio owner
 const MEMBER_DATA = {
-  patreon_link: true,
   polar_subscriptions: true,
   team_members: { orderBy: [{ added_at: "asc" }, { id: "asc" }] },
 };
 
-// What the admin panel sees about one account. Never includes passwords or Patreon tokens.
+// What the admin panel sees about one account. Never includes passwords.
 function memberShape(user, now) {
-  const link = user.patreon_link;
-  const { isPro, adFree, proSource } = accessOf(user, link, now);
+  const { isPro, adFree, proSource } = accessOf(user, now);
   const role = teamRole(user);
   return {
     id: user.id,
@@ -124,7 +116,7 @@ function memberShape(user, now) {
     createdAt: user.created_at,
     marketingOptIn: user.marketing_opt_in,
     marketingOptInAt: user.marketing_opt_in_at,
-    signInMethods: [user.password && "email", user.google_id && "google", link && "patreon"].filter(Boolean),
+    signInMethods: [user.password && "email", user.google_id && "google"].filter(Boolean),
     access: user.access,
     accessTier: user.access_tier,
     accessUntil: user.access_until,
@@ -138,16 +130,6 @@ function memberShape(user, now) {
         ? { role, members: user.team_members.map((m) => m.email) }
         : role && { role, ...user.team },
     polar: polarSummary(user.polar_subscriptions),
-    patreon: link
-      ? {
-          patreonId: link.patreon_id,
-          isActivePatron: link.is_active_patron,
-          tier: link.membership_tier,
-          pledgeCents: link.pledge_amount_cents,
-          lastVerifiedAt: link.last_verified_at,
-          linkedAt: link.created_at,
-        }
-      : null,
   };
 }
 
@@ -170,7 +152,7 @@ export async function listMembers({ page = 1, limit = 20, search = "", filter = 
   };
 
   const take = Math.min(Math.max(parseInt(limit) || 20, 1), 10000); // 10000 = the admin's "View All"
-  const safePage = Math.max(parseInt(page) || 1, 1);
+  const { page: safePage } = pageParams({ page, limit: take });
   const [users, total] = await Promise.all([
     prisma.siteUser.findMany({
       where,
@@ -235,7 +217,7 @@ export async function setTest(id, { isTest } = {}) {
   return { id: user.id, isTest };
 }
 
-// ----- Payments made outside Patreon, recorded by an admin -----
+// ----- Payments made outside the website checkout, recorded by an admin -----
 
 const paymentShape = (p) => ({
   id: p.id,
@@ -311,15 +293,14 @@ export async function deletePayment(id, paymentId) {
   return listPayments(user.id);
 }
 
-// Dashboard numbers, counted in the database. Patreon figures are only as fresh as each account's last check.
+// Dashboard numbers, counted in the database
 export async function memberStats() {
   const now = new Date();
-  const activeLink = { is_active_patron: true };
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
   const windowStart = new Date(Date.parse(now.toISOString().slice(0, 10)) - 29 * DAY_MS);
   const team = await teamEmails();
   const proFrom = (source) => prisma.siteUser.count({ where: { AND: [accessWhere("pro", now, team), sourceWhere("pro", source, now, team)] } });
-  const [accounts, confirmed, pro, adFree, manual, blocked, google, email, connected, active, pledge, tiers, addedThisWeek, emails, signups, proManual, proPatreon, proPolar, proTeam] = await Promise.all([
+  const [accounts, confirmed, pro, adFree, manual, blocked, google, email, addedThisWeek, emails, signups, proManual, proPolar, proTeam] = await Promise.all([
     prisma.siteUser.count(),
     prisma.siteUser.count({ where: { email_verified_at: { not: null } } }),
     prisma.siteUser.count({ where: proWhere(now, team) }),
@@ -328,34 +309,16 @@ export async function memberStats() {
     prisma.siteUser.count({ where: FILTERS.blocked() }),
     prisma.siteUser.count({ where: { google_id: { not: null } } }),
     prisma.siteUser.count({ where: { password: { not: null } } }),
-    prisma.patreonLink.count(),
-    prisma.patreonLink.count({ where: activeLink }),
-    prisma.patreonLink.aggregate({ where: activeLink, _sum: { pledge_amount_cents: true } }),
-    prisma.patreonLink.groupBy({
-      by: ["membership_tier"],
-      where: activeLink,
-      _count: { _all: true },
-      _sum: { pledge_amount_cents: true },
-    }),
     prisma.siteUser.count({ where: { created_at: { gte: weekAgo } } }),
     prisma.siteUser.count({ where: emailsWhere("yes") }),
     countsByDay("SiteUser", windowStart),
     proFrom("manual"),
-    proFrom("patreon"),
     proFrom("polar"),
     proFrom("team"),
   ]);
   return {
     accounts: { total: accounts, confirmed, pro, adFree, free: accounts - pro - adFree, manualPro: manual, blocked },
-    signInMethods: { email, google, patreon: connected },
-    patreon: {
-      connected,
-      activePatrons: active,
-      estMonthlyCents: pledge._sum.pledge_amount_cents || 0,
-      tiers: tiers
-        .map((t) => ({ name: t.membership_tier, count: t._count._all, pledgeCents: t._sum.pledge_amount_cents || 0 }))
-        .sort((a, b) => b.count - a.count),
-    },
+    signInMethods: { email, google },
     people: {
       total: accounts,
       addedThisWeek,
@@ -364,7 +327,7 @@ export async function memberStats() {
       adFree,
       free: accounts - pro - adFree - blocked,
       blocked,
-      proBySource: { manual: proManual, patreon: proPatreon, polar: proPolar, team: proTeam },
+      proBySource: { manual: proManual, polar: proPolar, team: proTeam },
       emails,
     },
   };

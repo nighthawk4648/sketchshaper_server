@@ -1,4 +1,5 @@
 import { prisma } from "../../db/prisma.mjs";
+import { pageParams } from "../../utils/pageParams.mjs";
 
 const KEEP_DAYS = 365;
 const DAY = 24 * 60 * 60 * 1000;
@@ -46,7 +47,7 @@ export async function listHistory({ page = 1, limit = 20, action = "", admin = "
     ...(admin && { admin_id: /^\d{1,9}$/.test(admin) ? Number(admin) : 0 }),
   };
   const take = Math.min(Math.max(parseInt(limit) || 20, 1), 100);
-  const safePage = Math.max(parseInt(page) || 1, 1);
+  const { page: safePage } = pageParams({ page, limit: take });
   const [rows, total] = await Promise.all([
     prisma.adminLog.findMany({
       where,

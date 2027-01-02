@@ -4,6 +4,7 @@ import { AuthError } from "../auth/auth.service.mjs";
 import { countDay } from "../dashboard/record.mjs";
 import { startOf } from "../dashboard/range.mjs";
 import { ANSWER_WHERE, answerOf, buildReport, downloadMatcher, reportRange, toldWrong } from "./photoReport.mjs";
+import { pageParams } from "../../utils/pageParams.mjs";
 
 const KEEP_DAYS = 30;
 const THUMB_SIZE = 200;
@@ -59,7 +60,7 @@ export async function listPhotoSearches({ page = 1, limit = 20, guess = "", answ
     ...(withMembers && member && { site_user_id: /^\d{1,9}$/.test(member) ? Number(member) : 0 }),
   };
   const take = Math.min(Math.max(parseInt(limit) || 20, 1), 100);
-  const safePage = Math.max(parseInt(page) || 1, 1);
+  const { page: safePage } = pageParams({ page, limit: take });
   const [rows, total] = await Promise.all([
     prisma.photoSearch.findMany({
       where,

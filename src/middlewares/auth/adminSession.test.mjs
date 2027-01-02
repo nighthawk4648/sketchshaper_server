@@ -90,8 +90,8 @@ test("a database failure during the sign-in check reaches the error handler, wit
 
 test("no cookie, or any Bearer token (the old hole), is refused for admin writes", async () => {
   assert.equal((await write()).status, 401);
-  const patreonToken = jwt.sign({ id: admin.id, patreonId: "123" }, config.jwt_secret);
-  assert.equal((await write({ Authorization: `Bearer ${patreonToken}` })).status, 401);
+  const visitorToken = jwt.sign({ id: admin.id, siteUserId: 123 }, config.jwt_secret);
+  assert.equal((await write({ Authorization: `Bearer ${visitorToken}` })).status, 401);
   const oldAdminToken = jwt.sign({ id: admin.id, email }, config.jwt_secret);
   assert.equal((await write({ Authorization: `Bearer ${oldAdminToken}` })).status, 401);
 });

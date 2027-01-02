@@ -5,6 +5,8 @@ import bcrypt from "bcrypt";
 import { prisma } from "../../db/prisma.mjs";
 import authRouter from "../../routes/api/auth.route.mjs";
 import authService from "./auth.service.mjs";
+import { resendOptOuts } from "./optOutResend.mjs";
+import { signInWithGoogle } from "../google/google.service.mjs";
 import globalErrorHandler from "../../middlewares/errors/globalErrorHandler.mjs";
 import { requireAdminForWrites } from "../../middlewares/auth/requireAdminForWrites.mjs";
 import { isTrustedSiteOrigin } from "../../middlewares/auth/trustedOrigin.mjs";
@@ -47,6 +49,10 @@ const tokenFromLastMail = (to) => {
 };
 const mailsTo = (to) => devOutbox.filter((x) => x.to === to);
 const welcomesTo = (to) => mailsTo(to).filter((x) => x.subject === "Welcome to Sketch shaper");
+// A Google account with an address of its own, connected by whoever is signed in to `userId`
+const googleOf = (n) => ({ googleId: `auth-test-${stamp}-${n}`, email: mail(`google-${n}`), name: "G", emailVerified: true });
+const attachGoogle = (profile, userId) => signInWithGoogle({ profile, currentUserId: userId });
+const opens = async (profile) => (await signInWithGoogle({ profile })).id;
 
 test("register stores a hashed password, sends a confirmation mail and signs nobody in", async () => {
   const email = mail("a");
@@ -235,48 +241,48 @@ test("a visitor session can never open admin routes", async () => {
 
 test("someone who signs up with a stranger's email first loses everything when the real owner signs up", async () => {
   const email = mail("victim");
-  // the attacker goes first: account, a live session, and a Patreon account attached
+  // the attacker goes first: account, a live session, and their own Google account attached
   assert.equal((await post("/auth/register", { email, password: "attackers password" }, { "cf-connecting-ip": "10.9.9.1" })).status, 200);
   const attackerCookie = cookieOf(await post("/auth/login", { email, password: "attackers password" })).split(";")[0];
   const squatted = await prisma.siteUser.findUnique({ where: { email } });
-  await prisma.patreonLink.create({
-    data: { site_user_id: squatted.id, patreon_id: `auth-test-${stamp}-p1`, access_token_enc: "x", refresh_token_enc: "x", token_expires_at: new Date() },
-  });
+  const theirGoogle = googleOf("squatter");
+  await attachGoogle(theirGoogle, squatted.id);
 
   // the real owner signs up with their own password and confirms
   assert.equal((await post("/auth/register", { email, password: "owners password", name: "Owner" }, { "cf-connecting-ip": "10.9.9.3" })).status, 200);
   assert.equal((await post("/auth/login", { email, password: "attackers password" })).status, 401, "attacker's password is gone");
   const me = await (await fetch(`${base}/auth/me`, { headers: { Cookie: attackerCookie } })).json();
   assert.equal(me.data.user, null, "attacker's session ended");
-  assert.equal(await prisma.patreonLink.count({ where: { site_user_id: squatted.id } }), 0, "attacker's Patreon link removed");
+  assert.notEqual(await opens(theirGoogle), squatted.id, "attacker's Google account no longer opens it");
 
   const confirmed = await post("/auth/verify-email", { token: tokenFromLastMail(email) });
   assert.equal((await confirmed.json()).data.user.name, "Owner");
   assert.equal((await post("/auth/login", { email, password: "owners password" })).status, 200);
 });
 
-test("a password reset on a never-confirmed account also drops a Patreon link attached before proof", async () => {
+test("a password reset on a never-confirmed account also drops a Google account attached before proof", async () => {
   const email = mail("reset-unconfirmed");
   // its own visitor address, so this file's earlier sign-ups do not use up the hourly limit
   assert.equal((await post("/auth/register", { email, password: PASSWORD }, { "cf-connecting-ip": "10.9.9.2" })).status, 200);
   const user = await prisma.siteUser.findUnique({ where: { email } });
-  await prisma.patreonLink.create({
-    data: { site_user_id: user.id, patreon_id: `auth-test-${stamp}-p2`, access_token_enc: "x", refresh_token_enc: "x", token_expires_at: new Date() },
-  });
-  await post("/auth/forgot-password", { email });
+  const theirGoogle = googleOf("reset-unconfirmed");
+  await attachGoogle(theirGoogle, user.id);
+  await post("/auth/forgot-password", { email }, { "cf-connecting-ip": "10.9.9.2" });
   assert.equal((await post("/auth/reset-password", { token: tokenFromLastMail(email), password: "owner sets this one" })).status, 200);
-  assert.equal(await prisma.patreonLink.count({ where: { site_user_id: user.id } }), 0);
+  assert.notEqual(await opens(theirGoogle), user.id);
 });
 
-test("a password reset on a confirmed account keeps its Patreon link", async () => {
+test("a confirmed account keeps its Google sign-in through a new sign-up attempt and a password reset", async () => {
   const email = mail("reset-confirmed");
+  const ip = { "cf-connecting-ip": "10.9.9.7" };
   const user = await prisma.siteUser.create({ data: { email, password: "$2b$10$x", email_verified_at: new Date() } });
-  await prisma.patreonLink.create({
-    data: { site_user_id: user.id, patreon_id: `auth-test-${stamp}-p3`, access_token_enc: "x", refresh_token_enc: "x", token_expires_at: new Date() },
-  });
-  await post("/auth/forgot-password", { email });
-  await post("/auth/reset-password", { token: tokenFromLastMail(email), password: "a new password 123" });
-  assert.equal(await prisma.patreonLink.count({ where: { site_user_id: user.id } }), 1);
+  const ownGoogle = googleOf("reset-confirmed");
+  await attachGoogle(ownGoogle, user.id);
+  assert.equal((await post("/auth/register", { email, password: PASSWORD }, ip)).status, 200);
+  assert.equal(await opens(ownGoogle), user.id);
+  await post("/auth/forgot-password", { email }, ip);
+  assert.equal((await post("/auth/reset-password", { token: tokenFromLastMail(email), password: "a new password 123" })).status, 200);
+  assert.equal(await opens(ownGoogle), user.id);
 });
 
 const IP = { "cf-connecting-ip": "10.9.9.4" }; // its own visitor address, so earlier tests do not use up the limits
@@ -296,14 +302,14 @@ test("profile saves the name for a signed-in visitor and refuses everyone else",
 });
 
 // Runs fn with Brevo configured and its calls recorded instead of sent; calls to the local test server go through
-async function withBrevo(fn) {
+async function withBrevo(fn, reply = () => new Response("{}", { status: 201 })) {
   const calls = [];
   const realFetch = globalThis.fetch;
   const saved = [config.brevo_api_key, config.brevo_list_id];
   [config.brevo_api_key, config.brevo_list_id] = ["test-key", 7];
   globalThis.fetch = (url, opts) =>
     String(url).startsWith("https://api.brevo.com/")
-      ? (calls.push({ url: String(url), body: JSON.parse(opts.body) }), Promise.resolve(new Response("{}", { status: 201 })))
+      ? (calls.push({ url: String(url), body: JSON.parse(opts.body) }), Promise.resolve(reply()))
       : realFetch(url, opts);
   try {
     await fn(calls);
@@ -395,6 +401,71 @@ test("marketingAsked: true after sign-up or any answer, false for a member who w
     assert.equal(user.marketingOptIn, false);
   });
   assert.equal((await meOf(neverCookie)).marketingAsked, true);
+});
+
+// Confirmed members who have just said no; `ours` keeps the other test files' accounts out of the run
+const optedOut = (n, data) =>
+  prisma.siteUser.create({ data: { email: mail(n), email_verified_at: new Date(), marketing_asked_at: new Date(), ...data } });
+const ours = (prefix) => ({ email: { startsWith: `auth-test-${stamp}-${prefix}` } });
+const removalOf = (n) => ({ url: "https://api.brevo.com/v3/contacts/lists/7/contacts/remove", body: { emails: [mail(n)] } });
+const notInList = () => new Response("{}", { status: 400 });
+
+test("recent opt-outs of confirmed members are sent to Brevo again, never opt-ins", async (t) => {
+  await optedOut("resend-out");
+  await optedOut("resend-in", { marketing_opt_in: true });
+  await optedOut("resend-long-ago", { marketing_asked_at: new Date(Date.now() - 8 * 86400_000) });
+  await optedOut("resend-never-asked", { marketing_asked_at: null });
+  await optedOut("resend-unconfirmed", { email_verified_at: null });
+  const errors = t.mock.method(console, "error", () => {});
+
+  await withBrevo(async (calls) => {
+    await resendOptOuts(ours("resend-"));
+    assert.deepEqual(calls, [removalOf("resend-out")]);
+  }, notInList);
+  assert.equal(errors.mock.callCount(), 0, "not being in the list is no error");
+
+  await withBrevo(async (calls) => {
+    config.brevo_list_id = null; // put back by withBrevo
+    await resendOptOuts(ours("resend-"));
+    assert.equal(calls.length, 0, "Brevo not configured");
+  });
+
+  await withBrevo(async () => {
+    await resendOptOuts(ours("resend-"));
+  }, () => new Response(`${mail("resend-out")} failed`, { status: 500 }));
+  assert.equal(errors.mock.callCount(), 1);
+  assert.ok(!String(errors.mock.calls[0].arguments).includes(mail("resend-out")), "the address stays out of the log");
+
+  await withBrevo(async () => {
+    await resendOptOuts({ no_such_column: 1 }); // a failing database never throws out of the job
+  });
+  assert.equal(errors.mock.callCount(), 2);
+});
+
+test("someone who agrees while their own opt-out is being sent is put back on the list", async () => {
+  const user = await optedOut("samemoment");
+  const agreesMeanwhile = async () => {
+    await prisma.siteUser.update({ where: { id: user.id }, data: { marketing_opt_in: true } });
+    return new Response("{}", { status: 201 });
+  };
+  await withBrevo(async (calls) => {
+    await resendOptOuts(ours("samemoment"));
+    assert.deepEqual(calls.map((c) => c.url.split("/v3/")[1]), ["contacts/lists/7/contacts/remove", "contacts"]);
+    assert.equal(calls[1].body.email, mail("samemoment"));
+  }, agreesMeanwhile);
+});
+
+test("someone who agrees again while the opt-outs are being sent is left alone", async () => {
+  await optedOut("midrun-first");
+  const second = await optedOut("midrun-second");
+  const agreesMeanwhile = async () => {
+    await prisma.siteUser.update({ where: { id: second.id }, data: { marketing_opt_in: true } });
+    return notInList();
+  };
+  await withBrevo(async (calls) => {
+    await resendOptOuts(ours("midrun-"));
+    assert.deepEqual(calls, [removalOf("midrun-first")]);
+  }, agreesMeanwhile);
 });
 
 test("change-password checks the current password and signs out the other sessions", async () => {

@@ -4,6 +4,7 @@ import blogService from "./blog.service.mjs";
 import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { TAG } from "../../utils/cacheTags.mjs";
 import { notifyIndexNow, blogUrl } from "../../utils/indexNow.mjs";
+import { pageParams } from "../../utils/pageParams.mjs";
 
 class BlogsController {
   createBlog = catchError(async (req, res, next) => {
@@ -118,12 +119,7 @@ class BlogsController {
   });
 
   getBlogByPagination = catchError(async (req, res, next) => {
-    const { page, limit, order } = req.query;
-    const blog = await blogService.getBlogByPagination({
-      page: parseInt(page),
-      limit: parseInt(limit),
-      order,
-    });
+    const blog = await blogService.getBlogByPagination({ ...pageParams(req.query), order: req.query.order });
     const resDoc = responseHandler(200, "blog retrieved successfully", blog);
     res.status(200).json(resDoc);
   });

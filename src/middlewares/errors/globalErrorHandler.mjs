@@ -12,9 +12,14 @@ const KNOWN = {
   'entity.parse.failed': [400, 'The request could not be read.'],
 };
 
+// An id no row can have, such as /blogs/abc (NaN) or /blogs/9999999999999999999. Prisma has no code for these,
+// and any other query it refuses is our own mistake and stays a 500.
+const NO_SUCH_ID = /where: \{\s*\+\s+id: Int\b|Unable to fit value \S+ into a 64-bit signed integer for field `id`/;
+
 function answerFor(err) {
   const known = KNOWN[err.code] || KNOWN[err.type];
   if (known) return known;
+  if (err.name === 'PrismaClientValidationError' && NO_SUCH_ID.test(err.message)) return [404, 'This was not found.'];
   if (err.name === 'MulterError') return [400, err.message];
   const status = [err.status, err.statusCode].find((s) => Number.isInteger(s) && s >= 400 && s <= 599);
   if (!status) return [500, GENERAL];

@@ -4,24 +4,11 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import express from "express";
-import { startFakePatreon } from "../patreon/fakePatreon.mjs";
-
-// The fake Patreon and settings must exist before the app code reads its config
-const fake = await startFakePatreon();
-const CAMPAIGN = "campaign-ext";
-Object.assign(process.env, {
-  PATREON_BASE_URL: fake.url,
-  PATREON_CLIENT_ID: "test-client",
-  PATREON_CLIENT_SECRET: "test-secret",
-  PATREON_CAMPAIGN_ID: CAMPAIGN,
-  TOKEN_ENCRYPTION_KEY: crypto.randomBytes(32).toString("base64"),
-});
-const { prisma } = await import("../../db/prisma.mjs");
-const { default: extensionRouter } = await import("../../routes/api/extension.route.mjs");
-const { default: assetRouter } = await import("../../routes/api/asset.route.mjs");
-const { default: globalErrorHandler } = await import("../../middlewares/errors/globalErrorHandler.mjs");
-const { createSession, deleteSiteUserSessions, SITE_COOKIE } = await import("../../utils/session.mjs");
-const { encryptToken } = await import("../../utils/tokenCrypto.mjs");
+import { prisma } from "../../db/prisma.mjs";
+import extensionRouter from "../../routes/api/extension.route.mjs";
+import assetRouter from "../../routes/api/asset.route.mjs";
+import globalErrorHandler from "../../middlewares/errors/globalErrorHandler.mjs";
+import { createSession, deleteSiteUserSessions, SITE_COOKIE } from "../../utils/session.mjs";
 
 // Uses the local dev database and uploads folder: throwaway rows and one small file, removed at the end
 const stamp = Date.now();
@@ -57,7 +44,6 @@ console.error = () => {};
 
 test.after(async () => {
   server.close();
-  fake.close();
   fs.rmSync(filePath, { force: true });
   await prisma.category.delete({ where: { id: category.id } });
   await prisma.polarSubscription.deleteMany({ where: { site_user: { email: { startsWith: `ext-test-${stamp}-` } } } });
@@ -204,41 +190,17 @@ test("signing out, an expired key and a password reset all end the extension's a
   assert.equal((await call("GET", "/extension/me", { bearer: three.token })).status, 401);
 });
 
-test("'I've joined' picks up a new Patreon pledge straight away; a normal check waits", async () => {
+test("'I've joined' shows a new plan straight away, and a missing name falls back", async () => {
   const user = await makeUser("joined", { name: null });
-  const identity = { id: `ext-${stamp}`, email: user.email, name: "New Patron", verified: true, patron: null };
-  fake.nextLogin(identity);
-  const authorize = await fetch(`${fake.url}/oauth2/authorize?redirect_uri=${encodeURIComponent("http://x.test/cb")}&state=s`, { redirect: "manual" });
-  const authCode = new URL(authorize.headers.get("location")).searchParams.get("code");
-  const tokens = await (await fetch(`${fake.url}/api/oauth2/token`, {
-    method: "POST",
-    body: new URLSearchParams({ grant_type: "authorization_code", code: authCode }),
-  })).json();
-  await prisma.patreonLink.create({
-    data: {
-      site_user_id: user.id,
-      patreon_id: identity.id,
-      access_token_enc: encryptToken(tokens.access_token),
-      refresh_token_enc: encryptToken(tokens.refresh_token),
-      token_expires_at: new Date(Date.now() + 3600_000),
-      last_verified_at: new Date(Date.now() - 5 * 60_000), // checked 5 minutes ago
-    },
-  });
   const { token, user: before } = await connect(user);
   assert.equal(before.isPro, false);
-  assert.equal(before.patreonLinked, true);
+  assert.equal(before.patreonLinked, false, "still sent: the published extension reads it");
   assert.equal(before.name, user.email.split("@")[0], "falls back when the account has no name");
 
-  fake.setPatron(identity.id, { campaignId: CAMPAIGN, cents: 500, status: "active_patron", tier: "Sketch shaper-Pro" });
-  assert.equal((await call("GET", "/extension/me", { bearer: token })).data.user.isPro, false, "normal check: hourly");
+  await prisma.siteUser.update({ where: { id: user.id }, data: { access: "pro", access_tier: "Sketch shaper-Pro" } });
   const after = (await call("GET", "/extension/me?refresh=1", { bearer: token })).data.user;
   assert.equal(after.isPro, true);
   assert.equal(after.tier, "Sketch shaper-Pro");
-
-  // Asking again at once does not call Patreon again
-  const calls = fake.calls.identity;
-  await call("GET", "/extension/me?refresh=1", { bearer: token });
-  assert.equal(fake.calls.identity, calls);
 });
 
 test("Polar members: the extension gets the real plan name, ad-free state and where billing lives", async () => {
@@ -263,14 +225,8 @@ test("Polar members: the extension gets the real plan name, ad-free state and wh
     );
   }
 
-  // A Patreon Early Access pledge next to a Polar PRO plan shows the higher plan, not the Patreon tier
-  const both = await makeUser("both");
-  await prisma.patreonLink.create({
-    data: {
-      site_user_id: both.id, patreon_id: `ext-both-${stamp}`, access_token_enc: encryptToken("a"), refresh_token_enc: encryptToken("r"),
-      token_expires_at: new Date(Date.now() + 3600_000), is_active_patron: true, membership_tier: "Early Access", last_verified_at: new Date(),
-    },
-  });
+  // An Early Access set by hand next to a Polar PRO plan shows the higher plan, not the hand-set tier
+  const both = await makeUser("both", { access: "pro", access_tier: "Early Access" });
   await polarSub(both, "pro");
   const mixed = await me(both);
   assert.deepEqual([mixed.isPro, mixed.plan, mixed.tier, mixed.billing], [true, "pro", "Sketch shaper PRO", "polar"]);

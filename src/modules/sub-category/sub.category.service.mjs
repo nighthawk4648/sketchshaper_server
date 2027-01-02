@@ -3,6 +3,7 @@ import isArrayElementExist from "../../utils/isArrayElementExist.mjs";
 import { sanitizeSlug } from "../../utils/slugHelper.mjs";
 import { removeUploads, oldFiles, assetFiles } from "../../utils/uploadFiles.mjs";
 import { plainFields } from "../../utils/plainFields.mjs";
+import { searchTerm } from "../../utils/likeEscape.mjs";
 
 const FIELDS = ["name", "slug", "short_description", "meta_title", "meta_description", "keywords"];
 
@@ -75,8 +76,14 @@ class SubCategoryService {
     return subCategorys;
   }
 
-  async getSubCategorysByPagination({ page = 1, limit = 10, order = "desc" }) {
+  async getSubCategorysByPagination({ page = 1, limit = 10, order = "desc", search }) {
+    const q = searchTerm(search);
+    const where = q
+      ? { OR: [{ name: { contains: q } }, { slug: { contains: q } }, { category: { name: { contains: q } } }] }
+      : {};
+
     const subCategorysPromise = prisma.subCategory.findMany({
+      where,
       skip: (page - 1) * limit,
       take: limit,
       orderBy: {
@@ -87,7 +94,7 @@ class SubCategoryService {
       },
     });
 
-    const countPromise = prisma.subCategory.count();
+    const countPromise = prisma.subCategory.count({ where });
 
     const [subCategorys, total] = await Promise.all([
       subCategorysPromise,

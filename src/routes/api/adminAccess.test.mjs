@@ -16,7 +16,7 @@ console.error = () => {};
 // The addresses routers are mounted at; a new router has to be added here and classified below
 const MOUNTS = [
   "/health", "/admins", "/sliders", "/categories", "/sub-categories", "/assets", "/pages", "/general", "/social",
-  "/supportedBy", "/blogs", "/gallery", "/auth", "/google", "/patreon", "/polar", "/team", "/members",
+  "/supportedBy", "/blogs", "/gallery", "/auth", "/google", "/polar", "/team", "/members",
   "/photo-searches", "/site-stats", "/text-images", "/payments", "/extension-downloads", "/extension", "/contact", "/dashboard", "/site-events",
   "/popup",
 ];

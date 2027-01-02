@@ -27,8 +27,8 @@ function markSeen({ id, last_seen_at }) {
 }
 
 /**
- * Admin access comes only from an admin session cookie. Bearer tokens (including
- * Patreon tokens) are ignored here, so a site login can never act as an admin.
+ * Admin access comes only from an admin session cookie. Bearer tokens are
+ * ignored here, so a site login can never act as an admin.
  */
 export const verifyAdminAuth = async (req, res, next) => {
 	try {

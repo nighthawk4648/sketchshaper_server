@@ -1,11 +1,8 @@
 import { prisma } from "../../db/prisma.mjs";
 import { SITE_COOKIE, findSession, readBearer, readCookie } from "../../utils/session.mjs";
 import { AuthError } from "../auth/auth.service.mjs";
-import { refreshLinkStatus } from "../patreon/patreon.service.mjs";
 
-const RECHECK_MS = 60 * 60 * 1000;
-
-// Tiers that only remove ads: PRO models stay locked. Matched by tier name (manual or Patreon), ignoring case
+// Tiers that only remove ads: PRO models stay locked. Matched by tier name (set by hand), ignoring case
 export const AD_FREE_TIERS = ["Early Access"];
 export const isAdFreeTier = (name) =>
   AD_FREE_TIERS.some((tier) => tier.toLowerCase() === String(name || "").trim().toLowerCase());
@@ -30,19 +27,18 @@ export function polarSummary(subs = []) {
     : null;
 }
 
-// Plans from low to high. Patreon and hand-set tiers are matched by name; Polar plans carry their own.
+// Plans from low to high. Hand-set tiers are matched by name; Polar plans carry their own.
 const PLAN_RANK = { early_access: 1, pro: 2, sponsor: 3 };
 export const POLAR_PLAN_NAMES = { early_access: "Early Access", pro: "Sketch shaper PRO", sponsor: "Studio" };
 const planOfTier = (name) => (isAdFreeTier(name) ? "early_access" : /sponsor|studio/i.test(String(name || "")) ? "sponsor" : "pro");
 const manualActive = (user, now) => user.access === "pro" && (!user.access_until || user.access_until > now);
 
 // The highest plan someone has today, from every source that counts, and the tier name to show for it.
-// A tie keeps the first source: manual, then Patreon, then Polar.
-export function membershipOf(user, link, now = new Date()) {
+// A tie keeps the first source: manual, then Polar.
+export function membershipOf(user, now = new Date()) {
   if (!user || user.access === "blocked") return { plan: null, tier: null };
   const options = [];
   if (manualActive(user, now)) options.push({ plan: planOfTier(user.access_tier), tier: user.access_tier || null });
-  if (link?.is_active_patron) options.push({ plan: planOfTier(link.membership_tier), tier: link.membership_tier });
   for (const s of user.polar_subscriptions || []) {
     if (POLAR_LIVE_STATUSES.includes(s.status)) options.push({ plan: s.plan, tier: POLAR_PLAN_NAMES[s.plan] || null });
   }
@@ -52,28 +48,25 @@ export function membershipOf(user, link, now = new Date()) {
 }
 
 // Their own plan is Studio. A team they are in does not count, so access can never be passed on.
-export const ownsStudio = (user) => membershipOf({ ...user, team: null }, user.patreon_link).plan === "sponsor";
+export const ownsStudio = (user) => membershipOf({ ...user, team: null }).plan === "sponsor";
 
 // The access rule. isPro = PRO models (and PRO in the extension); adFree = no ads, true for every paying member.
-// Blocked is never anything; manual PRO counts until its end date; otherwise an active Patreon pledge or Polar plan.
-// An ad-free-only manual tier does not hide a PRO pledge on Patreon. proSource: "blocked" | "manual" | "patreon" | "polar" | "team" | null
+// Blocked is never anything; manual PRO counts until its end date; otherwise a Polar plan or a team.
+// An ad-free-only manual tier does not hide a PRO plan on Polar. proSource: "blocked" | "manual" | "polar" | "team" | null
 // `user.polar_subscriptions` must be loaded for Polar to count, and `user.team` set (see loadForAccess) for a team.
-export function accessOf(user, link, now = new Date()) {
+export function accessOf(user, now = new Date()) {
   if (user.access === "blocked") return { isPro: false, adFree: false, proSource: "blocked" };
   const manual = manualActive(user, now);
-  const patron = Boolean(link?.is_active_patron);
   const polar = polarAccess(user.polar_subscriptions);
   if (manual && !isAdFreeTier(user.access_tier)) return { isPro: true, adFree: true, proSource: "manual" };
-  if (patron && !isAdFreeTier(link.membership_tier)) return { isPro: true, adFree: true, proSource: "patreon" };
   if (polar === "pro") return { isPro: true, adFree: true, proSource: "polar" };
   if (user.team) return { isPro: true, adFree: true, proSource: "team" };
   if (manual) return { isPro: false, adFree: true, proSource: "manual" };
-  if (patron) return { isPro: false, adFree: true, proSource: "patreon" };
   if (polar) return { isPro: false, adFree: true, proSource: "polar" };
   return { isPro: false, adFree: false, proSource: null };
 }
 
-const withAccessData = { patreon_link: true, polar_subscriptions: true };
+const withAccessData = { polar_subscriptions: true };
 
 // Team rows whose owner has their own Studio plan, oldest first; `emails` narrows them to those addresses
 export async function liveTeamRows(emails) {
@@ -112,41 +105,29 @@ export function teamRole(user) {
   return user.team ? "member" : null;
 }
 
-// What the website shows about someone's access, from what we already know (never calls Patreon or Polar)
+// What the website shows about someone's access, from what we already know (never calls Polar)
 export async function proStatus(siteUserId) {
   const user = await loadForAccess(siteUserId);
-  const link = user?.patreon_link;
-  const { isPro, adFree, proSource } = user ? accessOf(user, link) : { isPro: false, adFree: false, proSource: null };
-  const { plan, tier } = membershipOf(user, link);
+  const { isPro, adFree, proSource } = user ? accessOf(user) : { isPro: false, adFree: false, proSource: null };
+  const { plan, tier } = membershipOf(user);
   const role = teamRole(user);
   return {
     isPro,
     adFree,
     proSource,
     proUntil: proSource === "manual" ? user.access_until : null,
-    patreonLinked: Boolean(link),
-    plan, // "early_access" | "pro" | "sponsor" | null: the highest plan across Patreon, Polar and manual
+    patreonLinked: false, // always false now; kept because the published SketchUp extension and the live website read it
+    plan, // "early_access" | "pro" | "sponsor" | null: the highest plan across Polar and manual
     membershipTier: tier,
     polar: user ? polarSummary(user.polar_subscriptions) : null,
     team: role && { role, ...(role === "member" && { ownerName: user.team.ownerName }) }, // the owner's email stays private
   };
 }
 
-// Whether this person may download PRO models. With `refresh`, a Patreon status older than an hour is checked
-// with Patreon first. A blocked, manual, Polar or team account never needs Patreon, so it is decided before that.
-export async function isPro(siteUserId, { refresh = false, maxAgeMs = RECHECK_MS } = {}) {
+// Whether this person may download PRO models
+export async function isPro(siteUserId) {
   const user = await loadForAccess(siteUserId);
-  if (!user) return false;
-  const decided = accessOf(user, user.patreon_link);
-  if (decided.proSource === "blocked") return false;
-  if (decided.isPro && decided.proSource !== "patreon") return true;
-
-  let link = user.patreon_link;
-  if (!link) return false;
-  if (refresh && Date.now() - link.last_verified_at.getTime() > maxAgeMs) {
-    link = await refreshLinkStatus(link);
-  }
-  return accessOf(user, link).isPro; // an Early Access pledge is not PRO
+  return Boolean(user && accessOf(user).isPro);
 }
 
 // Who is asking for a file: { siteUserId, source }, or null when signed out
@@ -163,7 +144,7 @@ export async function downloader(req) {
 export async function assertProDownload(req) {
   const who = await downloader(req);
   if (!who) throw new AuthError("Please sign in to download PRO models.", 401);
-  if (!(await isPro(who.siteUserId, { refresh: true }))) {
+  if (!(await isPro(who.siteUserId))) {
     throw new AuthError("PRO access is required to download this model.", 403);
   }
   return who;

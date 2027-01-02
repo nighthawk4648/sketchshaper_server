@@ -3,6 +3,7 @@ import responseHandler from '../../utils/responseHandler.mjs';
 import pageService from './page.service.mjs';
 import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { TAG } from "../../utils/cacheTags.mjs";
+import { pageParams } from "../../utils/pageParams.mjs";
 
 class PageController {
 	createPage = catchError(async (req, res, next) => {
@@ -32,12 +33,7 @@ class PageController {
 	});
 
 	getPagesByPagination = catchError(async (req, res, next) => {
-		const { page, limit, order } = req.query;
-		const pages = await pageService.getPagesByPagination({
-			page: parseInt(page),
-			limit: parseInt(limit),
-			order,
-		});
+		const pages = await pageService.getPagesByPagination({ ...pageParams(req.query), order: req.query.order });
 		const resDoc = responseHandler(200, 'Pages retrieved successfully', pages);
 		res.status(200).json(resDoc);
 	});

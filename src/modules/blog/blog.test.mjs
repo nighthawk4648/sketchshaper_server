@@ -57,3 +57,14 @@ test("an address in use is refused", async () => {
   console.error = realError;
   assert.equal(res.status, 409);
 });
+
+test("an address with an id no post can have is not found, never a server error", async () => {
+  console.error = () => {};
+  for (const id of ["abc", "9999999999999999999", "2147483648"]) {
+    assert.equal((await send("PUT", `/${id}`)).status, 404, `PUT ${id}`);
+    for (const method of ["GET", "DELETE"]) {
+      assert.equal((await fetch(`${base}/${id}`, { method })).status, 404, `${method} ${id}`);
+    }
+  }
+  console.error = realError;
+});

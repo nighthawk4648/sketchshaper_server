@@ -161,13 +161,16 @@ test("public reads leave out hidden pictures; the admin list shows them", async 
 });
 
 test("a bad or missing page or limit means page 1 of 10", async () => {
-  for (const query of ["", "?page=abc&limit=-5", "?page=0&limit=0", "?page=1e30&limit=99999999999999999999"]) {
+  for (const query of ["", "?page=abc&limit=-5", "?page=0&limit=0", "?page=1e30&limit=abc"]) {
     const res = await read(`/pages${query}`);
     assert.equal(res.status, 200, query);
     assert.equal(res.data.pagination.currentPage, 1);
     assert.ok(res.data.result.length <= 10);
     assert.equal(res.data.pagination.totalPage, Math.ceil(res.data.pagination.total / 10), query);
   }
+  // A giant limit is cut to the largest page there is, as on every list
+  const { pagination } = (await read("/pages?limit=99999999999999999999")).data;
+  assert.equal(pagination.totalPage, Math.ceil(pagination.total / 10000));
 });
 
 test("the saved order follows the list; repeats count once and the rest stay put", async () => {

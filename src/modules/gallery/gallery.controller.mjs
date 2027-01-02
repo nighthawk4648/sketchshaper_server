@@ -3,6 +3,7 @@ import responseHandler from '../../utils/responseHandler.mjs';
 import galleryService from './gallery.service.mjs';
 import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { TAG } from "../../utils/cacheTags.mjs";
+import { pageParams } from "../../utils/pageParams.mjs";
 
 const notFound = (res) =>
 	res.status(404).json({
@@ -61,11 +62,7 @@ class GalleryController {
 	});
 
 	getGalleryByPagination = catchError(async (req, res, next) => {
-		const { page, limit } = req.query;
-		const galleries = await galleryService.getGalleryByPagination({
-			page: parseInt(page),
-			limit: parseInt(limit),
-		});
+		const galleries = await galleryService.getGalleryByPagination(pageParams(req.query));
 		const resDoc = responseHandler(200, 'Galleries retrieved successfully', galleries);
 		res.status(200).json(resDoc);
 	});

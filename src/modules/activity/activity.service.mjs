@@ -121,7 +121,7 @@ export async function memberActivity(id, { from } = {}, now = new Date()) {
     items: items.sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, MAX_ITEMS),
     polarMissing: !polar,
     weekBefore: hasWeekBefore(user.created_at, oldest?.created_at, beforeStart) ? { downloads: downloadsBefore, searches: searchesBefore } : null,
-    quota: await searchUsage(user.id, membershipOf(account, account.patreon_link).plan, now),
+    quota: await searchUsage(user.id, membershipOf(account).plan, now),
     devices: [...new Set(sessions.map((s) => deviceName(s.user_agent)))].slice(0, MAX_DEVICES), // never the raw text or the address
     extensionConnected: extensions > 0,
     lastActive: lastSeen.sort((a, b) => b.at - a.at)[0] || null,

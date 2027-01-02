@@ -27,7 +27,7 @@ class ExtensionController {
 
   me = catchError(async (req, res) => {
     const session = await extensionSession(req);
-    ok(res, "OK", { user: await service.extensionUser(session.site_user.id, { forceRecheck: req.query.refresh === "1" }) });
+    ok(res, "OK", { user: await service.extensionUser(session.site_user.id) });
   });
 
   logout = catchError(async (req, res) => {

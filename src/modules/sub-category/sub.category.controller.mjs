@@ -5,6 +5,7 @@ import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { TAG, categoryTags } from "../../utils/cacheTags.mjs";
 import { prisma } from "../../db/prisma.mjs";
 import { rebuildSoon } from "../search/search.indexer.mjs";
+import { pageParams } from "../../utils/pageParams.mjs";
 
 class SubCategoryController {
   createSubCategory = catchError(async (req, res, next) => {
@@ -63,8 +64,8 @@ class SubCategoryController {
   });
 
   getSubCategorysByPagination = catchError(async (req, res, next) => {
-    const { page, limit, order } = req.query;
-    const categorys = await subcategoryService.getSubCategorysByPagination({ page: parseInt(page), limit: parseInt(limit), order });
+    const { order, search } = req.query;
+    const categorys = await subcategoryService.getSubCategorysByPagination({ ...pageParams(req.query), order, search });
     const resDoc = responseHandler(200, "SubCategorys retrieved successfully", categorys);
     res.status(200).json(resDoc);
   });

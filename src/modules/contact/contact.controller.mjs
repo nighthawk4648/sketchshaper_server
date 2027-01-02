@@ -14,6 +14,7 @@ import {
   toOptionalString,
   normalizeReferenceUrl,
 } from "./contact.validation.mjs";
+import { pageParams } from "../../utils/pageParams.mjs";
 
 const sendClientError = (res, message) =>
   res.status(400).json({ status: "error", code: 400, message });
@@ -157,13 +158,14 @@ class ContactController {
   });
 
   getContactMessages = catchError(async (req, res) => {
-    const page = Number.parseInt(req.query.page, 10) || 1;
+    const requestedPage = Number.parseInt(req.query.page, 10) || 1;
     const requestedLimit = Number.parseInt(req.query.limit, 10) || 20;
     const limit = Math.min(Math.max(requestedLimit, 1), 100);
+    const { page } = pageParams({ page: req.query.page, limit });
     const status = req.query.status;
     const serviceTypeQuery = req.query.service_type;
 
-    if (page < 1 || (status && !VALID_STATUSES.includes(status))) {
+    if (requestedPage < 1 || (status && !VALID_STATUSES.includes(status))) {
       return sendClientError(res, "Invalid page or status filter.");
     }
 

@@ -19,6 +19,7 @@ import { loadSupportEmail } from "./modules/siteSettings/siteSettings.service.mj
 import { startDownloadPurge } from "./modules/activity/downloads.mjs";
 import { startAdminLogPurge } from "./modules/admin/adminLog.mjs";
 import { recordServerError, startDashboardPurge } from "./modules/dashboard/record.mjs";
+import { startOptOutResend } from "./modules/auth/optOutResend.mjs";
 import { ignoreUnreadable, readEvent } from "./modules/dashboard/siteEvents.mjs";
 import { startPageChecks, stopPageChecks } from "./modules/dashboard/google/pageChecks.mjs";
 import { cleanStop } from "./utils/cleanStop.mjs";
@@ -90,6 +91,7 @@ app.listen(config.port, () => {
   startDownloadPurge();
   startAdminLogPurge();
   startDashboardPurge();
+  startOptOutResend();
   startPageChecks();
 });
 

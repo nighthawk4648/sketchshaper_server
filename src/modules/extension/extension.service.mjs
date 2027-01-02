@@ -2,11 +2,10 @@ import crypto from "crypto";
 import { prisma } from "../../db/prisma.mjs";
 import { createSession } from "../../utils/session.mjs";
 import { AuthError } from "../auth/auth.service.mjs";
-import { isPro, proStatus } from "../pro/pro.service.mjs";
+import { proStatus } from "../pro/pro.service.mjs";
 
 const LOGIN_MS = 10 * 60 * 1000; // long enough to create an account and confirm its email
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
-const FORCED_RECHECK_MS = 60 * 1000; // "I've joined" may ask Patreon again, at most once a minute
 
 const hash = (value) => crypto.createHash("sha256").update(value).digest("hex");
 
@@ -40,8 +39,7 @@ export async function approveLogin(rawCode, siteUserId) {
 }
 
 // What the extension shows about the person. It never sees their email address or password.
-export async function extensionUser(siteUserId, { forceRecheck = false } = {}) {
-  await isPro(siteUserId, { refresh: true, ...(forceRecheck && { maxAgeMs: FORCED_RECHECK_MS }) });
+export async function extensionUser(siteUserId) {
   const [user, status] = await Promise.all([
     prisma.siteUser.findUnique({ where: { id: siteUserId }, select: { name: true, email: true } }),
     proStatus(siteUserId),

@@ -1,7 +1,7 @@
 import { config } from "../config/config.mjs";
 
 // Keeps the Brevo contact list in step with the members who agreed to promotional emails.
-// The database is the source of truth, so this never throws: a failure is only logged.
+// The database is the source of truth, so this never throws: a failure is only logged, without the address.
 export async function syncMarketing({ email, name, optIn }) {
   const listId = config.brevo_list_id;
   if (!config.brevo_api_key || !listId) return;
@@ -20,9 +20,9 @@ export async function syncMarketing({ email, name, optIn }) {
     });
     // Removing someone who is not on the list or not a contact answers 400/404: nothing to do
     if (!res.ok && (optIn || ![400, 404].includes(res.status))) {
-      throw new Error(`Brevo answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      throw new Error(`Brevo answered ${res.status}: ${(await res.text()).replaceAll(email, "…").slice(0, 200)}`);
     }
   } catch (err) {
-    console.error(`Could not ${optIn ? "add" : "remove"} ${email} in the Brevo list:`, err.message);
+    console.error(`Could not ${optIn ? "add someone to" : "remove someone from"} the Brevo list:`, err.message);
   }
 }

@@ -20,6 +20,7 @@ const { default: polarRouter } = await import("../../routes/api/polar.route.mjs"
 const { default: authRouter } = await import("../../routes/api/auth.route.mjs");
 const { default: globalErrorHandler } = await import("../../middlewares/errors/globalErrorHandler.mjs");
 const { keepWebhookBody, verifySignature } = await import("./polar.webhook.mjs");
+const { applyEvent } = await import("./polar.service.mjs");
 const { accessOf, isPro } = await import("../pro/pro.service.mjs");
 const { listMembers } = await import("../members/members.service.mjs");
 const { createSession, SITE_COOKIE } = await import("../../utils/session.mjs");
@@ -142,7 +143,7 @@ test("a paid PRO plan makes the member PRO and ad-free; the site and downloads b
   const status = await me(cookie);
   assert.deepEqual([status.isPro, status.adFree, status.proSource], [true, true, "polar"]);
   assert.deepEqual([status.polar.plan, status.polar.period, status.polar.status], ["pro", "yearly", "active"]);
-  assert.equal(await isPro(user.id), true, "PRO downloads open without asking Patreon");
+  assert.equal(await isPro(user.id), true, "PRO downloads open");
 });
 
 test("Sponsor is PRO too, Early Access only removes ads", async () => {
@@ -229,7 +230,58 @@ test("a subscription cannot be moved to another account by a later event", async
   assert.equal((await rows(b.user.id)).length, 0);
 });
 
-test("an admin block beats a paid plan, and a manual or Patreon source is not hidden by Polar", async () => {
+// The same event as Polar sends it after the product's metadata was removed
+const noMetadata = (payload) => {
+  payload.data.product.metadata = {};
+  delete payload.data.recurring_interval;
+  return payload;
+};
+
+test("a subscription we know can still end without product metadata or an account id", async () => {
+  // metadata gone, account id gone, both gone
+  for (const [strip, keepsId] of [[noMetadata, true], [(payload) => payload, false], [noMetadata, false]]) {
+    const { user, cookie } = await member();
+    const id = subId();
+    const bought = { id, plan: "sponsor", period: "yearly" };
+    await deliver(event("subscription.created", { ...bought, userId: user.id }));
+    const end = strip(event("subscription.revoked", { ...bought, userId: keepsId ? user.id : null, minute: 1, status: "canceled" }));
+    assert.equal(await applyEvent(end), "applied");
+    assert.equal((await me(cookie)).isPro, false);
+    const [row] = await rows(user.id);
+    assert.deepEqual([row.status, row.plan, row.period, row.polar_customer_id], ["canceled", "sponsor", "yearly", `cus-${id}`]);
+  }
+});
+
+test("without metadata, another account or an older event is still ignored", async () => {
+  const a = await member();
+  const b = await member();
+  const id = subId();
+  await deliver(event("subscription.created", { id, userId: a.user.id, minute: 5 }));
+  assert.equal(await applyEvent(noMetadata(event("subscription.revoked", { id, userId: b.user.id, minute: 6, status: "canceled" }))), "ignored");
+  assert.equal(await applyEvent(noMetadata(event("subscription.revoked", { id, userId: null, minute: 4, status: "canceled" }))), "ignored");
+  assert.equal(await applyEvent(noMetadata(event("subscription.created", { id: subId(), userId: a.user.id }))), "ignored", "no stored row");
+  assert.equal((await rows(a.user.id))[0].status, "active");
+  assert.equal((await rows(b.user.id)).length, 0);
+});
+
+test("of two events handled at the same moment the newer one stays, for a new and for a known subscription", async () => {
+  const { user } = await member();
+  for (const olderFirst of [true, false]) {
+    const id = subId();
+    const pair = (from) => {
+      const older = event("subscription.created", { id, userId: user.id, minute: from });
+      const newer = event("subscription.revoked", { id, userId: user.id, minute: from + 1, status: "canceled" });
+      return (olderFirst ? [older, newer] : [newer, older]).map(applyEvent);
+    };
+    for (const from of [0, 10]) {
+      await Promise.all(pair(from)); // neither may fail: the row can appear between the read and the write
+      const row = await prisma.polarSubscription.findUnique({ where: { polar_subscription_id: id } });
+      assert.deepEqual([row.status, row.last_event_at.toISOString()], ["canceled", at(from + 1)]);
+    }
+  }
+});
+
+test("an admin block beats a paid plan, and an Early Access set by hand does not hide a paid PRO plan", async () => {
   const blocked = await member({ access: "blocked" });
   await deliver(event("subscription.created", { id: subId(), userId: blocked.user.id }));
   assert.equal((await me(blocked.cookie)).isPro, false);
@@ -240,7 +292,7 @@ test("an admin block beats a paid plan, and a manual or Patreon source is not hi
   });
   await deliver(event("subscription.created", { id: subId(), userId: early.id, plan: "pro" }));
   const full = await prisma.siteUser.findUnique({ where: { id: early.id }, include: { polar_subscriptions: true } });
-  assert.deepEqual(accessOf(full, null), { isPro: true, adFree: true, proSource: "polar" }, "an ad-free manual tier plus a paid PRO plan is PRO");
+  assert.deepEqual(accessOf(full), { isPro: true, adFree: true, proSource: "polar" }, "an ad-free manual tier plus a paid PRO plan is PRO");
 });
 
 test("the admin member list and filters count Polar members", async () => {
@@ -261,10 +313,10 @@ test("the admin member list and filters count Polar members", async () => {
 });
 
 // ---- checkout and billing ----
-const post = (path, cookie, body, origin = "https://www.sketchshaper.com") =>
+const post = (path, cookie, body, origin = "https://www.sketchshaper.com", headers = {}) =>
   fetch(`${base}/polar/${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...(cookie && { Cookie: cookie }), ...(origin && { Origin: origin }) },
+    headers: { "content-type": "application/json", ...(cookie && { Cookie: cookie }), ...(origin && { Origin: origin }), ...headers },
     body: JSON.stringify(body ?? {}),
   });
 
@@ -275,6 +327,21 @@ test("checkout needs a signed-in member, a trusted origin and a real plan", asyn
   assert.equal((await post("checkout", cookie, { plan: "gold", period: "monthly" })).status, 400);
   assert.equal((await post("checkout", cookie, { plan: "pro", period: "weekly" })).status, 400);
   assert.equal(fake.calls.checkouts.length, 0, "nothing reached Polar");
+});
+
+test("a blocked account or an unconfirmed email cannot start a payment", async () => {
+  const before = fake.calls.checkouts.length;
+  const ownAddress = { "cf-connecting-ip": "10.8.8.1" }; // so the other checkout tests keep their rate limit
+  for (const [data, message] of [
+    [{ access: "blocked" }, "Your account is paused. Please contact us."],
+    [{ email_verified_at: null }, "Please confirm your email address first. You can ask for a new link on your account page."],
+  ]) {
+    const { cookie } = await member(data);
+    const res = await post("checkout", cookie, { plan: "pro", period: "monthly" }, undefined, ownAddress);
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).message, message);
+  }
+  assert.equal(fake.calls.checkouts.length, before, "nothing reached Polar");
 });
 
 test("checkout asks Polar for the right product and ties the payment to this account", async () => {

@@ -2,7 +2,7 @@
 
 High-performance REST API backend powering **SketchShaper** (3D architectural models, materials, textures, and blogs).
 
-Built with **Node.js**, **Express**, **MariaDB / MySQL**, and **Prisma ORM**, featuring **Patreon OAuth 2.0** for member authentication and paid asset gating.
+Built with **Node.js**, **Express**, **MariaDB / MySQL**, and **Prisma ORM**.
 
 ---
 
@@ -12,7 +12,7 @@ Built with **Node.js**, **Express**, **MariaDB / MySQL**, and **Prisma ORM**, fe
 - **Framework:** Express.js
 - **Database:** MariaDB / MySQL
 - **ORM:** Prisma v5.15.0
-- **Authentication:** JWT & Patreon OAuth 2.0
+- **Authentication:** JWT
 - **Process Manager:** PM2
 
 ---
@@ -23,7 +23,7 @@ Built with **Node.js**, **Express**, **MariaDB / MySQL**, and **Prisma ORM**, fe
 src/
 ├── config/             # Environment & app configurations
 ├── middlewares/        # Authentication, CORS, error handling
-│   ├── auth/           # verifyAdminAuth, verifyPatreonAuth
+│   ├── auth/           # verifyAdminAuth
 │   └── errors/         # Global error handler
 ├── modules/            # Domain feature modules
 │   ├── admin/          # Admin authentication & management
@@ -31,7 +31,6 @@ src/
 │   ├── blog/           # Blog posts, metadata & articles
 │   ├── category/       # 3D model categories
 │   ├── sub-category/   # Subcategories & filtering
-│   ├── patreon/        # Patreon OAuth flow & webhook handling
 │   ├── slider/         # Homepage banners & sliders
 │   ├── gallery/        # Visual showcase assets
 │   ├── footer-page/    # Terms, privacy, license pages
@@ -61,12 +60,6 @@ SHADOW_DATABASE_URL="mysql://<user>:<password>@localhost:3306/sketchshaper_shado
 
 # JWT Secret
 JWT_SECRET=your_super_secret_jwt_key_here
-
-# Patreon OAuth Configuration
-PATREON_CLIENT_ID=your_patreon_client_id
-PATREON_CLIENT_SECRET=your_patreon_client_secret
-PATREON_REDIRECT_URI=http://localhost:5000/api/patreon/callback
-PATREON_CAMPAIGN_ID=your_patreon_campaign_id
 
 # Frontend URL
 FRONTEND_URL=http://localhost:3000

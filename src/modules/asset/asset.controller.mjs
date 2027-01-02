@@ -13,6 +13,7 @@ import { notifyIndexNow } from "../../utils/indexNow.mjs";
 import { getLinkedParentTags } from "../../utils/linkedAssets.mjs";
 import { TAG, assetTags } from "../../utils/cacheTags.mjs";
 import { syncAssets } from "../search/search.indexer.mjs";
+import { pageParams } from "../../utils/pageParams.mjs";
 
 const ACCESS_TYPES = ["free", "paid"];
 // Empty or missing means "leave as is" (create defaults to free); anything else must be a known type
@@ -487,11 +488,9 @@ class AssetController {
   });
 
   getAssetsByPagination = catchError(async (req, res, next) => {
-    const { page, limit, order, search, access_type, sub_category_id, sort_by, missing_file } =
-      req.query;
+    const { order, search, access_type, sub_category_id, sort_by, missing_file } = req.query;
     const assets = await assetService.getAssetsByPagination({
-      page: parseInt(page) || 1,
-      limit: parseInt(limit) || 10,
+      ...pageParams(req.query),
       order,
       search,
       access_type,
@@ -607,7 +606,7 @@ class AssetController {
 
   /**
    * Download asset file with streaming support and resume capability
-   * Conditional Patreon gating for paid assets
+   * PRO access gating for paid assets
    * GET /api/assets/:id/download
    */
   downloadAsset = catchError(async (req, res, next) => {

@@ -4,6 +4,7 @@ import categoryService from "./category.service.mjs";
 import { revalidateFrontend } from "../../utils/revalidate.mjs";
 import { TAG, categoryTags } from "../../utils/cacheTags.mjs";
 import { rebuildSoon } from "../search/search.indexer.mjs";
+import { pageParams } from "../../utils/pageParams.mjs";
 
 class CategoryController {
   createCategory = catchError(async (req, res, next) => {
@@ -41,8 +42,8 @@ class CategoryController {
   });
 
   getCategorysByPagination = catchError(async (req, res, next) => {
-    const { page, limit, order } = req.query;
-    const categorys = await categoryService.getCategorysByPagination({ page: parseInt(page), limit: parseInt(limit), order });
+    const { order, search } = req.query;
+    const categorys = await categoryService.getCategorysByPagination({ ...pageParams(req.query), order, search });
     const resDoc = responseHandler(200, "Categorys retrieved successfully", categorys);
     res.status(200).json(resDoc);
   });
