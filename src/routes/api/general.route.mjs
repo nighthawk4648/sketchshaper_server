@@ -8,11 +8,6 @@ import generalController from '../../modules/general/general.controller.mjs';
 const generalRouter = Router();
 
 generalRouter
-	.route('/about-us')
-	.post(requireArea('content'), upload.any(), generalController.upsertAboutUs)
-	.get(generalController.getAboutUs);
-
-generalRouter
 	.route('/application-settings')
 	.get(generalController.getApplicationSettings);
 

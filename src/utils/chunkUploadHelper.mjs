@@ -9,7 +9,6 @@ const writeFile = promisify(fs.writeFile);
 const readdir = promisify(fs.readdir);
 const unlink = promisify(fs.unlink);
 const stat = promisify(fs.stat);
-const rename = promisify(fs.rename);
 
 class ChunkUploadHelper {
   constructor() {
@@ -163,23 +162,6 @@ class ChunkUploadHelper {
     } catch (error) {
       if (error.code !== "ENOENT") console.error("Error removing stale upload sessions:", error);
     }
-  }
-
-  /**
-   * Calculate file size from chunks
-   */
-  async calculateTotalSize(sessionId, totalChunks) {
-    let totalSize = 0;
-    for (let i = 0; i < totalChunks; i++) {
-      const chunkPath = this.getChunkPath(sessionId, i);
-      try {
-        const stats = await stat(chunkPath);
-        totalSize += stats.size;
-      } catch (error) {
-        // Chunk doesn't exist yet
-      }
-    }
-    return totalSize;
   }
 
   /**

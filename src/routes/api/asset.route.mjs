@@ -8,7 +8,6 @@ import assetController from "../../modules/asset/asset.controller.mjs";
 const assetRouter = Router();
 
 // Chunked upload endpoints (specific routes first)
-assetRouter.post("/initialize", assetController.initializeUpload);
 assetRouter.post("/:id/initialize", assetController.initializeUploadWithId);
 assetRouter.post(
   "/upload-chunk",
@@ -45,13 +44,6 @@ assetRouter.post(
 
 // Download asset file
 assetRouter.get("/:id/download", assetController.downloadAsset);
-
-// Update preview image
-assetRouter.put(
-  "/:id/preview",
-  upload.any(),
-  assetController.updatePreviewImage,
-);
 
 // CRUD operations (parameterized route last)
 assetRouter

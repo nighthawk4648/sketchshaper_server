@@ -81,9 +81,9 @@ const TITLES = [
   ["A download failed", /^\/assets\/[^/]+\/download$/i],
   ["Signing in or up failed", /^\/(auth|google)(\/|$)/i],
 ];
-const ADMIN_PLACES = /^\/(admins|assets|categories|sub-categories|blogs|sliders|popup|gallery|supportedBy|pages|social|innovative|general|members|payments|dashboard|text-images|extension-downloads|contact|photo-searches)(\/|$)/i;
+const ADMIN_PLACES = /^\/(admins|assets|categories|sub-categories|blogs|sliders|popup|gallery|supportedBy|pages|social|general|members|payments|dashboard|text-images|contact|photo-searches)(\/|$)/i;
 // Writes under those addresses that no admin makes while saving
-const NOT_SAVING = /^\/(extension-downloads\/increment|admins\/(login|logout|forgot-password|link|set-password))$/i;
+const NOT_SAVING = /^\/admins\/(login|logout|forgot-password|link|set-password)$/i;
 
 // Plain words for what broke, by address
 export function errorTitle(method, path) {

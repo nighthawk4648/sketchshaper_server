@@ -19,7 +19,6 @@ contactRouter.post(
 // Reading or changing messages is restricted to signed-in administrators.
 contactRouter.use(verifyAdminAuth, requireArea("messages"), deleteRule, history.messages);
 contactRouter.get("/", contactController.getContactMessages);
-contactRouter.get("/:id", contactController.getContactMessage);
 contactRouter.get("/:id/attachment", contactController.downloadAttachment);
 contactRouter.patch(
   "/:id/status",

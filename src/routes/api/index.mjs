@@ -8,7 +8,6 @@ import sliderRouter from "./slider.route.mjs";
 import popupRouter from "./popup.route.mjs";
 import socialRouter from "./social.route.mjs";
 import subcategoryRouter from "./sub.category.route.mjs";
-import innovativeFurnituresRouter from "./innovative.furnitures.route.mjs";
 import supportedByRouter from "./supported.by.route.mjs";
 import blogsRouter from "./blog.route.mjs";
 import galleryRouter from "./gallery.route.mjs";
@@ -53,9 +52,8 @@ indexRouter.use("/categories", adminWrites("catalog"), history.categories, categ
 indexRouter.use("/sub-categories", adminWrites("catalog"), history.subCategories, subcategoryRouter);
 indexRouter.use("/assets", adminWrites("catalog"), history.assets, assetRouter);
 indexRouter.use("/pages", adminWrites("content"), history.pages, pageRouter);
-indexRouter.use("/general", adminWrites(), history.general, generalRouter); // two areas, so each route says its own
+indexRouter.use("/general", adminWrites(), history.general, generalRouter); // each route says its own area
 indexRouter.use("/social", adminWrites("content"), history.social, socialRouter);
-indexRouter.use("/innovative", adminWrites("content"), innovativeFurnituresRouter);
 indexRouter.use("/supportedBy", adminWrites("content"), history.supportedBy, supportedByRouter);
 indexRouter.use("/blogs", adminWrites("content"), history.blogs, blogsRouter);
 indexRouter.use("/gallery", adminWrites("content"), history.gallery, galleryRouter);

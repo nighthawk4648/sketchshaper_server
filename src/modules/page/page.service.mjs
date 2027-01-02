@@ -74,16 +74,11 @@ class PageService {
 	}
 
 	async getPages() {
-		// const pages = await Page.find();
 		const pages = await prisma.page.findMany();
 		return pages;
 	}
 
 	async getPagesByPagination({ page = 1, limit = 10, order = 'desc' }) {
-		// const pagesPromise = Page.find()
-		// 	.sort({ createdAt: order === 'asc' ? 1 : -1 })
-		// 	.skip((page - 1) * limit)
-		// 	.limit(limit);
 		const pagesPromise = prisma.page.findMany({
 			skip: (page - 1) * limit,
 			take: limit,
@@ -92,7 +87,6 @@ class PageService {
 			},
 		});
 
-		// const countPromise = Page.countDocuments();
 		const countPromise = prisma.page.count();
 
 		const [pages, total] = await Promise.all([pagesPromise, countPromise]);
@@ -111,7 +105,6 @@ class PageService {
 	}
 
 	async getPage(id) {
-		// const page = await Page.findById(id);
 		const page = await prisma.page.findUnique({
 			where: {
 				id: parseInt(id),

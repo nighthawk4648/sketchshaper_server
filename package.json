@@ -8,7 +8,6 @@
 		"start": "node src/server.mjs",
 		"dev": "node --watch src/server.mjs",
 		"build": "echo '✅ No build step needed for backend — use pm2 restart api to deploy changes'",
-		"build:prisma": "prisma migrate dev --name init",
 		"embedder": "node src/imageEmbedder/main.mjs",
 		"search:reindex": "node src/scripts/searchReindex.mjs",
 		"search:labels": "node src/scripts/makeImageLabels.mjs",

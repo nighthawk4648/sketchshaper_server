@@ -1,5 +1,4 @@
 import multer from 'multer';
-import path from 'path';
 
 // Memory storage for chunks - we'll handle file writing manually
 const storage = multer.memoryStorage();

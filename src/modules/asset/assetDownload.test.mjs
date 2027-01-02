@@ -361,7 +361,6 @@ test("an empty 3D file is refused and the old one stays", async () => {
 
 test("upload and delete mistakes reach the admin in their own words, with a 4xx", async () => {
   const is = async (res, status, message) => assert.deepEqual([res.status, (await res.json()).message], [status, message]);
-  await is(await post("/initialize", {}), 400, "Asset ID is required. Please create the asset first via POST /api/assets");
   await is(await post("/999999999/initialize", {}), 404, "Asset with ID 999999999 does not exist");
   await is(await post(`/${pro.id}/initialize`, { originalFilename: "x.exe" }), 400, "Invalid file type. Allowed types: .skp, .zip, .png, .jpeg, .jpg");
   await is(await post("/complete", { uploadSessionId: "nope" }), 400, "Asset ID is required or upload session not found");

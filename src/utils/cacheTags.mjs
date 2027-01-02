@@ -11,7 +11,6 @@ export const TAG = {
   social: "social",
   supportedBy: "supportedby",
   sliders: "sliders",
-  innovative: "innovative",
   blogs: "blogs",
   gallery: "gallery",
   catalog: "catalog", // the website's search results (/api/catalog): purged by the search index itself, once it has changed

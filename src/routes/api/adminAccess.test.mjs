@@ -16,7 +16,7 @@ console.error = () => {};
 // The addresses routers are mounted at; a new router has to be added here and classified below
 const MOUNTS = [
   "/health", "/admins", "/sliders", "/categories", "/sub-categories", "/assets", "/pages", "/general", "/social",
-  "/innovative", "/supportedBy", "/blogs", "/gallery", "/auth", "/google", "/patreon", "/polar", "/team", "/members",
+  "/supportedBy", "/blogs", "/gallery", "/auth", "/google", "/patreon", "/polar", "/team", "/members",
   "/photo-searches", "/site-stats", "/text-images", "/payments", "/extension-downloads", "/extension", "/contact", "/dashboard", "/site-events",
   "/popup",
 ];
@@ -33,8 +33,6 @@ const AREA_OF = {
   "/supportedBy": ["content"],
   "/pages": ["content"],
   "/social": ["content"],
-  "/innovative": ["content"],
-  "/general/about-us": ["content"],
   "/general/site": ["settings"],
   "/members": ["members"],
   "/payments": ["members"],
@@ -42,7 +40,6 @@ const AREA_OF = {
   "/contact": ["messages"],
   "/photo-searches/:id/thumb": ["photos", "members"], // listed before the router's rule, which it would also match
   "/photo-searches": ["photos"],
-  "/extension-downloads": ["settings"],
   "/text-images": ["catalog", "content"],
 };
 

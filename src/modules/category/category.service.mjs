@@ -53,7 +53,6 @@ class CategoryService {
   }
 
   async getCategorys() {
-    // const categorys = await Category.find();
     // Sub-categories without their models: no reader uses them (counts come from /categories/nav)
     const categorys = await prisma.category.findMany({
       include: {
@@ -110,7 +109,6 @@ class CategoryService {
       },
     });
 
-    // const countPromise = Category.countDocuments();
     const countPromise = prisma.category.count();
 
     const [categorys, total] = await Promise.all([
@@ -130,27 +128,6 @@ class CategoryService {
       },
     };
   }
-
-  // async getCategory(id) {
-  // 	// const category = await Category.findById(id).populate('sub_categories');
-  // 	const category = await prisma.category.findUnique({
-  // 		where: {
-  // 			id: parseInt(id),
-  // 		},
-  // 		// include: {
-  // 		// 	sub_categories: true,
-  // 		// },
-  // 		include: {
-  // 			sub_categories: {
-  // 				include: {
-  // 					assets: true,
-  // 				},
-  // 			},
-  // 		},
-  // 	});
-
-  // 	return category;
-  // }
 
   async getCategory(id) {
     const category = await prisma.category.findUnique({

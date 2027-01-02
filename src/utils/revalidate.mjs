@@ -70,5 +70,3 @@ export async function revalidateFrontend(
     retryDelays,
   );
 }
-
-export default revalidateFrontend;

@@ -20,19 +20,6 @@ const badAccessType = (value) => value !== undefined && value !== "" && !ACCESS_
 
 class AssetController {
   /**
-   * Initialize upload session
-   * POST /api/assets/initialize
-   */
-  initializeUpload = catchError(async (req, res, next) => {
-    const result = await assetService.initializeUpload(req.body);
-    const resDoc = responseHandler(201, result.message, {
-      uploadSessionId: result.uploadSessionId,
-      fileId: result.assetId,
-    });
-    res.status(201).json(resDoc);
-  });
-
-  /**
    * Initialize upload session with asset ID in URL
    * POST /api/assets/:id/initialize
    */
@@ -108,31 +95,6 @@ class AssetController {
     const { uploadSessionId } = req.params;
     const result = await assetService.cancelUpload(uploadSessionId);
     const resDoc = responseHandler(200, result.message);
-    res.status(200).json(resDoc);
-  });
-
-  /**
-   * Update preview image
-   * PUT /api/assets/:id/preview
-   */
-  updatePreviewImage = catchError(async (req, res, next) => {
-    const asset = await assetService.updatePreviewImage(req.params.id, {
-      ...req.body,
-      files: req.files,
-    });
-    revalidateFrontend(
-      assetTags({
-        id: req.params.id,
-        subCategoryIds: [asset.sub_category_id].filter(Boolean),
-        linked: await getLinkedParentTags(req.params.id),
-      }),
-    );
-    syncAssets([req.params.id]);
-    const resDoc = responseHandler(
-      200,
-      "Preview image updated successfully",
-      asset,
-    );
     res.status(200).json(resDoc);
   });
 

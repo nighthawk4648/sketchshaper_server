@@ -194,32 +194,6 @@ class ContactController {
       );
   });
 
-  getContactMessage = catchError(async (req, res) => {
-    const id = Number.parseInt(req.params.id, 10);
-    if (!Number.isInteger(id) || id < 1)
-      return sendClientError(res, "Invalid message ID.");
-
-    const message = await contactService.getContactMessage(id);
-    if (!message) {
-      return res
-        .status(404)
-        .json({
-          status: "error",
-          code: 404,
-          message: "Contact message not found.",
-        });
-    }
-    res
-      .status(200)
-      .json(
-        responseHandler(
-          200,
-          "Contact message retrieved successfully.",
-          message,
-        ),
-      );
-  });
-
   downloadAttachment = catchError(async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) {

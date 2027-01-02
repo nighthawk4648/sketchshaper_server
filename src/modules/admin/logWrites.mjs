@@ -78,7 +78,6 @@ export const history = {
     field: "name",
     routes: {
       // The pieces of an upload; the finished file is one change
-      "/initialize": null,
       "/:id/initialize": null,
       "/upload-chunk": null,
       "/cancel/:uploadSessionId": null,
@@ -143,7 +142,6 @@ export const history = {
     routes: {
       "/site": () => ({ item: "Application settings" }),
       "/site/bar": ({ req }) => ({ item: `Announcement bar switched ${req.body.is_on ? "on" : "off"}` }),
-      "/about-us": null, // not part of the admin panel
     },
   }),
   photoSearches: logWrites({

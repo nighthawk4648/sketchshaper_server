@@ -7,7 +7,7 @@ import {
   parseLinkedIds,
   filterExistingAssetIds,
 } from "../../utils/linkedAssets.mjs";
-import { removeUploads, oldFiles } from "../../utils/uploadFiles.mjs";
+import { removeUploads } from "../../utils/uploadFiles.mjs";
 import { fillDownloadDays } from "./downloadDays.mjs";
 import fs from "fs";
 import path from "path";
@@ -63,14 +63,6 @@ class AssetService {
     const { assetId, totalChunks, totalSize, originalFilename } = payload;
     // Pieces of uploads the browser never finished are cleared here; not awaited, it never throws
     chunkUploadHelper.removeStaleSessions();
-
-    // Validate asset ID is provided
-    if (!assetId) {
-      throw Object.assign(
-        new Error("Asset ID is required. Please create the asset first via POST /api/assets"),
-        { status: 400 },
-      );
-    }
 
     // Verify asset exists
     const asset = await prisma.asset.findUnique({
@@ -305,29 +297,6 @@ class AssetService {
   }
 
   /**
-   * Update asset preview image
-   */
-  async updatePreviewImage(id, payload) {
-    const images = {};
-    if (isArrayElementExist(payload.files)) {
-      payload.files.forEach((file) => {
-        images[file.fieldname] = file.filename;
-      });
-    }
-
-    const before = await prisma.asset.findUnique({ where: { id: parseInt(id) } });
-    const asset = await prisma.asset.update({
-      where: { id: parseInt(id) },
-      data: {
-        cover: images.cover,
-      },
-    });
-    await removeUploads(oldFiles("asset", before, asset));
-
-    return asset;
-  }
-
-  /**
    * Cancel upload
    */
   async cancelUpload(uploadSessionId) {
@@ -365,15 +334,6 @@ class AssetService {
   async createAsset(payload) {
     const cover = {};
     const images = [];
-    const uploadSessionIds = [];
-
-    // Extract upload session IDs from payload
-    Object.keys(payload).forEach((key) => {
-      if (key.startsWith("uploadSessionIds[")) {
-        uploadSessionIds.push(payload[key]);
-        delete payload[key];
-      }
-    });
 
     // Parse newImageAlts manifest (tempId -> alt)
     let newImageAlts = [];
@@ -465,16 +425,6 @@ class AssetService {
       });
     }
 
-    // Link uploaded files to the asset
-    if (uploadSessionIds.length > 0) {
-      for (const uploadSessionId of uploadSessionIds) {
-        await prisma.assetFile.update({
-          where: { upload_session_id: uploadSessionId },
-          data: { asset_id: asset.id },
-        });
-      }
-    }
-
     await this.syncAssetLinks(asset.id, payload.used_asset_ids);
 
     // Return asset with file info (convert BigInt and normalize size)
@@ -493,15 +443,6 @@ class AssetService {
   async updateAsset(id, payload) {
     const cover = {};
     const images = [];
-    const uploadSessionIds = [];
-
-    // Extract upload session IDs from payload
-    Object.keys(payload).forEach((key) => {
-      if (key.startsWith("uploadSessionIds[")) {
-        uploadSessionIds.push(payload[key]);
-        delete payload[key];
-      }
-    });
 
     // Parse newImageAlts manifest (tempId -> alt)
     let newImageAlts = [];
@@ -676,16 +617,6 @@ class AssetService {
       });
     }
 
-    // Link uploaded files to the asset
-    if (uploadSessionIds.length > 0) {
-      for (const uploadSessionId of uploadSessionIds) {
-        await prisma.assetFile.update({
-          where: { upload_session_id: uploadSessionId },
-          data: { asset_id: assetId },
-        });
-      }
-    }
-
     await this.syncAssetLinks(assetId, payload.used_asset_ids);
 
     // Return updated asset with file info
@@ -701,7 +632,6 @@ class AssetService {
   }
 
   async getAssets() {
-    // const assets = await Asset.find().populate('sub_category');
     const assets = await prisma.asset.findMany({
       include: {
         sub_category: true,
@@ -905,7 +835,6 @@ class AssetService {
   }
 
   async getAsset(id) {
-    // const asset = await Asset.findById(id).populate('sub_category');
     const asset = await prisma.asset.findUnique({
       where: {
         id: parseInt(id),

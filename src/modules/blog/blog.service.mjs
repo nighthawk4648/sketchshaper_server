@@ -143,7 +143,6 @@ class BlogService {
   }
 
   async getBlog() {
-    // const blog = await blog.find();
     const blog = await prisma.blog.findMany();
     return blog;
   }
@@ -161,7 +160,6 @@ class BlogService {
       ],
     });
 
-    // const countPromise = blog.countDocuments();
     const countPromise = prisma.blog.count();
 
     const [blog, total] = await Promise.all([blogPromise, countPromise]);
@@ -180,7 +178,6 @@ class BlogService {
   }
 
   async getBlogById(id) {
-    // const blog = await blog.findById(id);
     const blog = await prisma.blog.findUnique({
       where: {
         id: parseInt(id),

@@ -175,7 +175,7 @@ test("gallery: the single and the bulk actions", async () => {
   await nothing();
 });
 
-test("assets: add, access, preview, the finished 3D file and delete; the pieces of an upload are not recorded", async () => {
+test("assets: add, access, the finished 3D file and delete; the pieces of an upload are not recorded", async () => {
   const name = `${word}-model`;
   const { data } = await done("POST", "/assets", form({ name, sub_category_id: String(sub.id) }, [["cover", `${prefix}.png`]]));
   const id = data.id;
@@ -188,11 +188,9 @@ test("assets: add, access, preview, the finished 3D file and delete; the pieces 
   await logged(["changed", "2 assets set to PRO", "Assets", null]);
   await done("POST", "/assets/bulk-access-type", { ids: [other.id], access_type: "free" });
   await logged(["changed", "1 asset set to Free", "Assets", null]);
-  await done("PUT", `/assets/${other.id}/preview`, { cover: `${prefix}-preview.png` });
-  await logged(["changed", `${word}-other`, "Assets", other.id]);
 
   const start = async () =>
-    (await done("POST", "/assets/initialize", { assetId: id, totalChunks: 1, totalSize: 3, originalFilename: "a.skp" })).data.uploadSessionId;
+    (await done("POST", `/assets/${id}/initialize`, { totalChunks: 1, totalSize: 3, originalFilename: "a.skp" })).data.uploadSessionId;
   await done("DELETE", `/assets/cancel/${await start()}`);
   const uploadSessionId = await start();
   const chunk = form({ uploadSessionId, chunkIndex: "0" });
@@ -259,8 +257,6 @@ test("messages: only deleting is recorded; application settings and the bar's sw
   await done("DELETE", `/contact/${id}`);
   await logged(["deleted", `Message from ${name}`, "Messages", id]);
 
-  await done("POST", "/general/about-us", {});
-  await nothing();
   for (const [route, body, item] of [
     ["/general/site", {}, "Application settings"],
     ["/general/site/bar", { is_on: true }, "Announcement bar switched on"],

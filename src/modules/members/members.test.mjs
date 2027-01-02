@@ -226,7 +226,6 @@ test("the PRO rule itself", () => {
   const earlier = new Date(now.getTime() - DAY);
   const active = { is_active_patron: true };
   const pro = (proSource) => ({ isPro: true, adFree: true, proSource });
-  const adFreeOnly = (proSource) => ({ isPro: false, adFree: true, proSource });
   const nothing = (proSource) => ({ isPro: false, adFree: false, proSource });
   assert.deepEqual(accessOf({ access: "normal" }, null, now), nothing(null));
   assert.deepEqual(accessOf({ access: "normal" }, active, now), pro("patreon"));

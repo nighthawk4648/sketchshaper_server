@@ -67,7 +67,6 @@ class SubCategoryService {
   }
 
   async getSubCategorys() {
-    // const subCategorys = await SubCategory.find().populate('category');
     const subCategorys = await prisma.subCategory.findMany({
       include: {
         category: true,
@@ -77,12 +76,6 @@ class SubCategoryService {
   }
 
   async getSubCategorysByPagination({ page = 1, limit = 10, order = "desc" }) {
-    // const subCategorysPromise = SubCategory.find()
-    //   .sort({ createdAt: order === 'asc' ? 1 : -1 })
-    //   .skip((page - 1) * limit)
-    //   .limit(limit)
-    //   .populate('category');
-
     const subCategorysPromise = prisma.subCategory.findMany({
       skip: (page - 1) * limit,
       take: limit,
@@ -94,7 +87,6 @@ class SubCategoryService {
       },
     });
 
-    // const countPromise = SubCategory.countDocuments();
     const countPromise = prisma.subCategory.count();
 
     const [subCategorys, total] = await Promise.all([
@@ -116,7 +108,6 @@ class SubCategoryService {
   }
 
   async getSubCategory(id) {
-    // const subCategory = await SubCategory.findById(id).populate(['category', 'assets']);
     const subCategory = await prisma.subCategory.findUnique({
       where: {
         id: parseInt(id),

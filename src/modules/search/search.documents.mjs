@@ -33,7 +33,7 @@ export function tagText(text) {
   return { material: tags(MATERIALS), style: tags(STYLES) };
 }
 
-// Same as getAssetByteSize and getPolyScore in the website's catalogPagination.js
+// For the low poly and high poly sorts: the file size in bytes, and a score guessed from the name and resolution
 export function byteSize(asset) {
   if (asset?.file?.file_size) return Number(asset.file.file_size) || 0;
   const s = String(asset?.size || "").trim().toLowerCase();

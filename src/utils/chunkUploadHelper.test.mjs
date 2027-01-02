@@ -27,7 +27,6 @@ test("an upload id the server did not make is refused before any folder is touch
       () => chunkUploadHelper.getUploadedChunks(id),
       () => chunkUploadHelper.mergeChunks(id, 0, "m.skp"),
       () => chunkUploadHelper.cleanupSession(id),
-      () => chunkUploadHelper.calculateTotalSize(id, 1),
     ]) {
       await assert.rejects(call, refused);
     }
