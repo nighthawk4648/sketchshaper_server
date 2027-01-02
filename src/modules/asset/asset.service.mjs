@@ -13,6 +13,13 @@ import fs from "fs";
 import path from "path";
 
 // Same meaning as the admin table's "No 3D file": no AssetFile row, or an empty main_file
+// Old Google Drive links of PRO models. These reads are public, so the links stay out of them
+const PRIVATE_FIELDS = { download_link: true };
+
+// The highest id the database can hold. Above it a query fails, so such an id becomes one that matches nothing
+const MAX_ID = 2147483647;
+const knownId = (id) => (id > MAX_ID ? -1 : id);
+
 const MISSING_FILE_WHERE = { OR: [{ file: { is: null } }, { file: { main_file: "" } }] };
 
 /**
@@ -633,6 +640,7 @@ class AssetService {
 
   async getAssets() {
     const assets = await prisma.asset.findMany({
+      omit: PRIVATE_FIELDS,
       include: {
         sub_category: true,
         images: true,
@@ -693,7 +701,7 @@ class AssetService {
     const term = String(search || "").trim();
     if (term) where.name = { contains: term };
     const excluded = parseInt(excludeId);
-    if (!isNaN(excluded)) where.id = { not: excluded };
+    if (!isNaN(excluded)) where.id = { not: knownId(excluded) };
 
     return prisma.asset.findMany({
       where,
@@ -730,15 +738,12 @@ class AssetService {
     const where = {};
     if (missing_file) Object.assign(where, MISSING_FILE_WHERE);
 
-    if (search && search.trim() !== "") {
-      where.name = {
-        contains: search.trim(),
-      };
-    }
+    // String(): ?search=a&search=b arrives as a list
+    const term = String(search || "").trim();
+    if (term) where.name = { contains: term };
 
-    if (access_type && access_type !== "all" && access_type.trim() !== "") {
-      where.access_type = access_type.trim();
-    }
+    const access = String(access_type || "").trim();
+    if (access && access !== "all") where.access_type = access;
 
     if (
       sub_category_id &&
@@ -747,7 +752,7 @@ class AssetService {
     ) {
       const parsedSubCategoryId = parseInt(sub_category_id, 10);
       if (!isNaN(parsedSubCategoryId)) {
-        where.sub_category_id = parsedSubCategoryId;
+        where.sub_category_id = knownId(parsedSubCategoryId);
       }
     }
 
@@ -756,8 +761,7 @@ class AssetService {
     };
 
     if (sort_by === "download_count") {
-      // id breaks ties so assets don't repeat or vanish between pages
-      orderBy = [{ download_count: order === "asc" ? "asc" : "desc" }, { id: "desc" }];
+      orderBy = { download_count: order === "asc" ? "asc" : "desc" };
     } else if (sort_by === "sub_category" || sort_by === "sub_category_name") {
       orderBy = {
         sub_category: {
@@ -773,9 +777,12 @@ class AssetService {
         created_at: order === "asc" ? "asc" : "desc",
       };
     }
+    // id breaks ties so assets don't repeat or vanish between pages
+    if (!("id" in orderBy)) orderBy = [orderBy, { id: "desc" }];
 
     const assetsPromise = prisma.asset.findMany({
       where,
+      omit: PRIVATE_FIELDS,
       include: {
         sub_category: {
           include: {
@@ -822,7 +829,7 @@ class AssetService {
   }
 
   async bulkUpdateAssetAccessType(ids, access_type) {
-    const numericIds = ids.map((id) => parseInt(id)).filter((id) => !isNaN(id));
+    const numericIds = ids.map((id) => parseInt(id)).filter((id) => id <= MAX_ID);
     const result = await prisma.asset.updateMany({
       where: {
         id: { in: numericIds },
@@ -839,6 +846,7 @@ class AssetService {
       where: {
         id: parseInt(id),
       },
+      omit: PRIVATE_FIELDS,
       include: {
         sub_category: {
           include: {

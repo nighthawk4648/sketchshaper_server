@@ -115,3 +115,16 @@ test("express.static keeps a Cache-Control header set before it", async () => {
     server.close();
   }
 });
+
+test("a picture that is not there is never remembered as missing", async () => {
+  const app = express();
+  app.use("/api/uploads", (req, res, next) => (res.set("Cache-Control", LONG_CACHE), next()), publicUploads);
+  const server = app.listen(0);
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/uploads/not-there.webp`);
+    assert.equal(res.status, 404);
+    assert.equal(res.headers.get("cache-control"), NO_STORE);
+  } finally {
+    server.close();
+  }
+});

@@ -69,6 +69,7 @@ class AssetController {
   completeUpload = catchError(async (req, res, next) => {
     const result = await assetService.completeUpload(req.body);
     syncAssets([result.file.asset_id]); // the file size changed
+    revalidateFrontend(assetTags({ id: result.file.asset_id }));
     const resDoc = responseHandler(200, result.message, result.file);
     res.status(200).json(resDoc);
   });
@@ -670,6 +671,8 @@ class AssetController {
       "Content-Type": this.getContentType(fileInfo.fileType),
       ...(part && { "Content-Range": `bytes ${start}-${end}/${fileSize}` }),
     });
+
+    if (req.method === "HEAD") return res.end(); // only asks whether the file is there
 
     // pipeline (unlike pipe) closes the file when a visitor cancels, and ends the response if the file fails
     pipeline(fs.createReadStream(fullPath, fileSize ? { start, end } : {}), res, (err) => {

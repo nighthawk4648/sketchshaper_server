@@ -34,6 +34,12 @@ describe('globalErrorHandler', () => {
   afterEach(() => mock.restoreAll());
   after(() => prisma.$disconnect());
 
+  it('says it plainly when a text is longer than its column (P2000)', () => {
+    const { status, body } = run({ code: 'P2000' });
+    assert.equal(status, 400);
+    assert.match(body.message, /too long/);
+  });
+
   it('handles Prisma unique constraint collision (P2002) with 409 status', () => {
     let capturedStatus = null;
     let capturedJson = null;

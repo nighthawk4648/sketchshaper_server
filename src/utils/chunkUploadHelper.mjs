@@ -101,7 +101,8 @@ class ChunkUploadHelper {
     this.getSessionDir(sessionId); // refuse a bad id before the final file is opened
     const safeFilename = path
       .basename(originalFilename || "model.skp")
-      .replace(/[^a-zA-Z0-9._-]/g, "_");
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .slice(-120); // the database keeps 191 characters; the end holds the file type
     const finalFilename = `${Date.now()}-${safeFilename}`;
     const finalPath = path.join(this.finalDir, finalFilename);
 

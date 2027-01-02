@@ -209,6 +209,33 @@ test("sorting by downloads covers the whole list, and equal counts keep a stable
   assert.equal(asc.at(-1).id, free.id);
 });
 
+test("the public answers never hold the old download link", async () => {
+  await prisma.asset.update({ where: { id: pro.id }, data: { download_link: "https://drive.example/secret" } });
+  for (const url of [base, `${base}/pages?limit=100`, `${base}/${pro.id}`]) {
+    const res = await fetch(url);
+    assert.equal(res.status, 200, url);
+    const text = await res.text();
+    assert.ok(text.includes(`"id":${pro.id}`), url);
+    assert.ok(!text.includes("download_link"), url);
+  }
+});
+
+test("a HEAD check gives the size without reading the file", async (t) => {
+  const read = t.mock.method(fs, "createReadStream");
+  const res = await fetch(`${base}/${free.id}/download`, { method: "HEAD" });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-length"), String(content.length));
+  assert.equal(read.mock.callCount(), 0);
+});
+
+test("an id no row can have, or a search sent twice, is an empty list and not a server error", async () => {
+  for (const q of ["sub_category_id=99999999999999999999", "sub_category_id=3000000000", `search=a&search=${stamp}`]) {
+    const res = await fetch(`${base}/pages?${q}`);
+    assert.equal(res.status, 200, q);
+    assert.deepEqual((await res.json()).data.result, [], q);
+  }
+});
+
 test("missing_file=1 lists only models without a 3D file, together with the other filters", async () => {
   const bare = await prisma.asset.create({
     data: { name: "bare", cover: "x.jpg", resolution: "x", size: "x", sub_category_id: sub.id },

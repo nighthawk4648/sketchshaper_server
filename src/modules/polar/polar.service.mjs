@@ -99,6 +99,11 @@ export async function startCheckout(user, plan, period) {
   const subs = await prisma.polarSubscription.findMany({ where: { site_user_id: user.id } });
   if (polarAccess(subs)) throw new AuthError("You already have a membership. Use Manage billing to change or cancel it.", 409);
 
+  // Polar keeps trying the card for 3 weeks: a new plan now could end in two being paid
+  if (subs.some((s) => s.status === "past_due")) {
+    throw new AuthError("Your last payment didn't go through. Update your card in Manage billing and your plan continues.", 409);
+  }
+
   const checkout = await client.createCheckout({
     products: [await productFor(plan, period)],
     external_customer_id: String(user.id),

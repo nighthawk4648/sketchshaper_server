@@ -92,19 +92,22 @@ class AuthController {
   });
 
   verifyEmail = catchError(async (req, res) => {
-    const user = await authService.verifyEmail(req.body?.token);
+    const user = await authService.verifyEmail({ token: req.body?.token, password: req.body?.password });
     await startSiteSession(req, res, user.id);
     ok(res, "Email confirmed", { user: await describe(user) });
   });
 
   resendVerification = catchError(async (req, res) => {
-    await authService.resendVerification(requireEmail(req.body));
+    const email = requireEmail(req.body);
+    // Answered first, so the time tells nothing about whether there is an account
     ok(res, "If that account needs confirming, we sent a new link.");
+    authService.resendVerification(email).catch((err) => console.error("[resend-verification]", err.message));
   });
 
   forgotPassword = catchError(async (req, res) => {
-    await authService.forgotPassword(requireEmail(req.body));
-    ok(res, "If an account exists for that email, we sent a reset link.");
+    const email = requireEmail(req.body);
+    ok(res, "If an account exists for that email, we sent a reset link."); // first, as above
+    authService.forgotPassword(email).catch((err) => console.error("[forgot-password]", err.message));
   });
 
   resetPassword = catchError(async (req, res) => {

@@ -45,8 +45,8 @@ async function issueToken(siteUserId, type, ttlMs) {
   return token;
 }
 
-// Marks the token used and returns its owner, or throws when it is unknown, used or expired
-async function consumeToken(token, type) {
+// The stored row of a link that still works, or throws when it is unknown, used or expired
+async function liveToken(token, type) {
   const row =
     typeof token === "string" && token
       ? await prisma.emailToken.findUnique({ where: { token_hash: hashToken(token) } })
@@ -54,6 +54,12 @@ async function consumeToken(token, type) {
   if (!row || row.type !== type || row.used_at || row.expires_at <= new Date()) {
     throw new AuthError("This link is invalid or has expired.", 400);
   }
+  return row;
+}
+
+// Marks the token used and returns its owner
+async function consumeToken(token, type) {
+  const row = await liveToken(token, type);
   // Single use, even if two requests race: only one update can flip used_at from null
   const claimed = await prisma.emailToken.updateMany({
     where: { id: row.id, used_at: null },
@@ -135,7 +141,14 @@ class AuthService {
     return saved;
   }
 
-  async verifyEmail(token) {
+  // The link proves the mailbox, the password proves they are the one who signed up. Without it, the owner of an
+  // address a stranger signed up with would confirm the stranger's account. A wrong password does not use the link up.
+  async verifyEmail({ token, password }) {
+    const { site_user_id } = await liveToken(token, "verify");
+    const { password: hash } = await prisma.siteUser.findUnique({ where: { id: site_user_id } });
+    if (!(await bcrypt.compare(typeof password === "string" ? password : "", hash || DUMMY_HASH))) {
+      throw new AuthError("That is not the password this account was made with.", 400);
+    }
     const userId = await consumeToken(token, "verify");
     const user = await confirmEmail(userId);
     // Only now is the address proven, so only now does it join the mailing list

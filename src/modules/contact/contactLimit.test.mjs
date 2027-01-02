@@ -129,10 +129,10 @@ app.use(globalErrorHandler);
 const port = listen(app);
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAZ1Wl3QAAAABJRU5ErkJggg==", "base64");
 const TEN_MB = 10 * 1024 * 1024;
-const post = (ip, attachment, extra) => {
+const post = (ip, attachment, extra, fileName = "big.png") => {
   const form = new FormData();
   for (const [k, v] of Object.entries({ name: "Tester", email, message: "Hello there", ...extra })) form.append(k, v);
-  if (attachment) form.append("attachment", new Blob([attachment], { type: "image/png" }), "big.png");
+  if (attachment) form.append("attachment", new Blob([attachment], { type: "image/png" }), fileName);
   return fetch(`http://127.0.0.1:${port}/api/contact`, { method: "POST", headers: { "cf-connecting-ip": ip }, body: form });
 };
 const sized = (bytes) => Buffer.concat([png, Buffer.alloc(bytes - png.length)]);
@@ -147,6 +147,11 @@ test("a picture of exactly 10 MB is saved; one byte more is refused and leaves n
   assert.equal(over.status, 413);
   assert.equal((await over.json()).message, "Attached file is too large. Maximum allowed size is 10 MB.");
   assert.deepEqual(fs.readdirSync(PRIVATE_CONTACT_DIR), before);
+});
+
+test("the file name arrives intact in any language", async () => {
+  assert.equal((await post("10.5.0.6", png, {}, "ঘরের ছবি.png")).status, 201);
+  assert.ok(await prisma.contactMessage.findFirst({ where: { email, attachment_name: "ঘরের ছবি.png" } }));
 });
 
 test("a very long address is refused at once instead of keeping the server busy", async () => {

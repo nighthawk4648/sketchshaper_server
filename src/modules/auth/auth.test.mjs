@@ -36,12 +36,25 @@ test.after(async () => {
   await prisma.$disconnect();
 });
 
-const post = (path, body, headers = {}) =>
-  fetch(`${base}${path}`, {
+// These two answer before their work is done; `post` waits for that work, so a test can read the mail
+const working = [];
+for (const name of ["forgotPassword", "resendVerification"]) {
+  const real = authService[name].bind(authService);
+  authService[name] = (email) => {
+    const work = real(email);
+    working.push(work.catch(() => {}));
+    return work;
+  };
+}
+const post = async (path, body, headers = {}) => {
+  const res = await fetch(`${base}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
+  await Promise.all(working.splice(0));
+  return res;
+};
 const cookieOf = (res) => res.headers.getSetCookie().find((c) => c.startsWith("ss_site="));
 const tokenFromLastMail = (to) => {
   const m = [...devOutbox].reverse().find((x) => x.to === to && x.text.includes("token="));
@@ -107,15 +120,30 @@ test("the confirmation link works once, signs in, and an older link stops workin
   await post("/auth/register", { email, password: PASSWORD }); // unconfirmed: sends a fresh link
   const second = tokenFromLastMail(email);
   assert.notEqual(first, second);
-  assert.equal((await post("/auth/verify-email", { token: first })).status, 400);
+  assert.equal((await post("/auth/verify-email", { token: first, password: PASSWORD })).status, 400);
 
-  const res = await post("/auth/verify-email", { token: second });
+  const res = await post("/auth/verify-email", { token: second, password: PASSWORD });
   assert.equal(res.status, 200);
   assert.ok(cookieOf(res));
   assert.equal((await res.json()).data.user.emailVerified, true);
-  assert.equal((await post("/auth/verify-email", { token: second })).status, 400);
-  assert.equal((await post("/auth/verify-email", { token: "garbage" })).status, 400);
+  assert.equal((await post("/auth/verify-email", { token: second, password: PASSWORD })).status, 400);
+  assert.equal((await post("/auth/verify-email", { token: "garbage", password: PASSWORD })).status, 400);
   assert.equal((await post("/auth/verify-email", {})).status, 400);
+});
+
+test("the confirmation link needs the password of the sign-up, and a wrong one does not use it up", async () => {
+  const email = mail("needs-password");
+  const ip = { "cf-connecting-ip": "10.9.9.11" };
+  await post("/auth/register", { email, password: PASSWORD }, ip); // perhaps a stranger, with someone else's address
+  const token = tokenFromLastMail(email);
+  for (const password of [undefined, "", "not the password", { length: 99 }]) {
+    const res = await post("/auth/verify-email", { token, password }, ip);
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).message, /not the password/);
+    assert.equal(cookieOf(res), undefined);
+  }
+  assert.equal((await prisma.siteUser.findUnique({ where: { email } })).email_verified_at, null);
+  assert.equal((await post("/auth/verify-email", { token, password: PASSWORD }, ip)).status, 200);
 });
 
 test("an expired link is refused", async () => {
@@ -123,7 +151,7 @@ test("an expired link is refused", async () => {
   await post("/auth/register", { email, password: PASSWORD });
   const token = tokenFromLastMail(email);
   await prisma.emailToken.updateMany({ where: { site_user: { email } }, data: { expires_at: new Date(Date.now() - 1000) } });
-  assert.equal((await post("/auth/verify-email", { token })).status, 400);
+  assert.equal((await post("/auth/verify-email", { token, password: PASSWORD })).status, 400);
 });
 
 test("the confirmation link lives 10 minutes", async () => {
@@ -136,13 +164,13 @@ test("the confirmation link lives 10 minutes", async () => {
 
   // still inside the 10 minutes: accepted
   await prisma.emailToken.update({ where: { id: row.id }, data: { expires_at: new Date(Date.now() + 60_000) } });
-  assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(email) }, IP7)).status, 200);
+  assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(email), password: PASSWORD }, IP7)).status, 200);
 
   // 10 minutes have passed: refused
   const late = mail("ttl-late");
   await post("/auth/register", { email: late, password: PASSWORD }, IP7);
   await prisma.emailToken.updateMany({ where: { site_user: { email: late } }, data: { expires_at: new Date(Date.now() - 1000) } });
-  assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(late) }, IP7)).status, 400);
+  assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(late), password: PASSWORD }, IP7)).status, 400);
 });
 
 test("the welcome email is sent once, when the address is first confirmed", async () => {
@@ -151,11 +179,11 @@ test("the welcome email is sent once, when the address is first confirmed", asyn
   await post("/auth/register", { email, password: PASSWORD, name: "Wendy Welcome" }, IP8);
   assert.equal(welcomesTo(email).length, 0, "nothing before confirming");
   const token = tokenFromLastMail(email);
-  assert.equal((await post("/auth/verify-email", { token }, IP8)).status, 200);
+  assert.equal((await post("/auth/verify-email", { token, password: PASSWORD }, IP8)).status, 200);
   assert.equal(welcomesTo(email).length, 1);
   assert.match(welcomesTo(email)[0].text, /Welcome, Wendy!/);
 
-  assert.equal((await post("/auth/verify-email", { token }, IP8)).status, 400, "used link");
+  assert.equal((await post("/auth/verify-email", { token, password: PASSWORD }, IP8)).status, 400, "used link");
   await post("/auth/resend-verification", { email }, IP8);
   await post("/auth/forgot-password", { email }, IP8);
   await post("/auth/reset-password", { token: tokenFromLastMail(email), password: "welcome new password" }, IP8);
@@ -213,6 +241,17 @@ test("a reset link also confirms the email", async () => {
   assert.equal(welcomesTo(email).length, 1, "confirming through a reset sends the welcome");
 });
 
+test("the answer never waits for the mail, so its time does not tell who has an account", async (t) => {
+  const ip = { "Content-Type": "application/json", "cf-connecting-ip": "10.9.9.31" };
+  for (const [name, path] of [["forgotPassword", "forgot-password"], ["resendVerification", "resend-verification"]]) {
+    const work = t.mock.method(authService, name, () => new Promise(() => {})); // a mail that never gets sent
+    const res = await fetch(`${base}/auth/${path}`, { method: "POST", headers: ip, body: JSON.stringify({ email: mail("a") }), signal: AbortSignal.timeout(3000) });
+    assert.equal(res.status, 200, path);
+    work.mock.mockImplementation(() => Promise.reject(new Error("mail is down"))); // and a failing one harms nothing
+    assert.equal((await fetch(`${base}/auth/${path}`, { method: "POST", headers: ip, body: JSON.stringify({ email: mail("a") }) })).status, 200, path);
+  }
+});
+
 test("resend sends a new link only for unconfirmed accounts", async () => {
   const unconfirmed = mail("c");
   await post("/auth/register", { email: unconfirmed, password: PASSWORD });
@@ -255,7 +294,7 @@ test("someone who signs up with a stranger's email first loses everything when t
   assert.equal(me.data.user, null, "attacker's session ended");
   assert.notEqual(await opens(theirGoogle), squatted.id, "attacker's Google account no longer opens it");
 
-  const confirmed = await post("/auth/verify-email", { token: tokenFromLastMail(email) });
+  const confirmed = await post("/auth/verify-email", { token: tokenFromLastMail(email), password: "owners password" });
   assert.equal((await confirmed.json()).data.user.name, "Owner");
   assert.equal((await post("/auth/login", { email, password: "owners password" })).status, 200);
 });
@@ -342,14 +381,14 @@ test("register stores the marketing choice, also when an unconfirmed account is 
 
     // Confirming adds an opted-in member to the list, and only then
     assert.equal((await post("/auth/register", { email: no, password: PASSWORD, marketingOptIn: true }, IP5)).status, 200);
-    assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(no) }, IP5)).status, 200);
+    assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(no), password: PASSWORD }, IP5)).status, 200);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, "https://api.brevo.com/v3/contacts");
     assert.equal(calls[0].body.email, no);
     assert.deepEqual(calls[0].body.listIds, [7]);
 
     // Confirming without an opt-in adds nobody
-    assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(yes) }, IP5)).status, 200);
+    assert.equal((await post("/auth/verify-email", { token: tokenFromLastMail(yes), password: PASSWORD }, IP5)).status, 200);
     assert.equal(calls.length, 1);
   });
 });

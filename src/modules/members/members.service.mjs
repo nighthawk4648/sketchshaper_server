@@ -157,7 +157,7 @@ export async function listMembers({ page = 1, limit = 20, search = "", filter = 
     prisma.siteUser.findMany({
       where,
       include: MEMBER_DATA,
-      orderBy: { created_at: "desc" },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
       skip: (safePage - 1) * take,
       take,
     }),

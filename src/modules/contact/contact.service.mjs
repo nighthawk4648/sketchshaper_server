@@ -19,7 +19,7 @@ class ContactService {
         where,
         skip: (page - 1) * limit,
         take: limit,
-        orderBy: { created_at: "desc" },
+        orderBy: [{ created_at: "desc" }, { id: "desc" }],
       }),
       prisma.contactMessage.count({ where }),
       prisma.contactMessage.groupBy({ by: ["status"], where: countWhere, _count: { _all: true } }),

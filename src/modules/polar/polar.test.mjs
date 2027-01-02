@@ -409,6 +409,22 @@ test("someone with a live plan is sent to billing instead of being charged twice
   assert.equal(fake.calls.checkouts.length, before);
 });
 
+test("after a failed renewal the card is fixed in billing; a new plan can be bought only once the old one has ended", async () => {
+  const { user, cookie } = await member();
+  const id = subId();
+  // an own visitor address, or this file's other payments use up the limit
+  const buy = () => post("checkout", cookie, { plan: "pro", period: "monthly" }, undefined, { "cf-connecting-ip": "10.8.8.1" });
+  await deliver(event("subscription.past_due", { id, userId: user.id, status: "past_due" }));
+  const before = fake.calls.checkouts.length;
+  const res = await buy();
+  assert.equal(res.status, 409);
+  assert.match((await res.json()).message, /Update your card/);
+  assert.equal(fake.calls.checkouts.length, before);
+
+  await deliver(event("subscription.revoked", { id, userId: user.id, minute: 1, status: "canceled" }));
+  assert.equal((await buy()).status, 200);
+});
+
 test("the billing page opens for members who bought a plan, and only for them", async () => {
   const none = await member();
   assert.equal((await post("portal", none.cookie)).status, 404);

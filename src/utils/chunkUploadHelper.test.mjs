@@ -43,6 +43,13 @@ test("the server's own id works, and a missing piece is the sender's mistake", a
   assert.equal(fs.existsSync(path.join(chunkUploadHelper.tempDir, id)), false);
 });
 
+test("a very long file name is cut, and keeps its type", async () => {
+  const id = chunkUploadHelper.generateSessionId();
+  await chunkUploadHelper.saveChunk(id, 0, Buffer.from("x"));
+  const saved = await chunkUploadHelper.mergeChunks(id, 1, `${"long".repeat(60)}.skp`);
+  assert.ok(saved.relativePath.length <= 191 && saved.filename.endsWith(".skp"), saved.filename);
+});
+
 test("a merge that fails leaves no half file and can be tried again", async (t) => {
   const id = chunkUploadHelper.generateSessionId();
   const models = () => fs.readdirSync(chunkUploadHelper.finalDir);

@@ -98,6 +98,7 @@ const fileFilter = (req, file, cb) => {
 
 const upload = multer({
   storage,
+  defParamCharset: "utf8", // file names in any language
   fileFilter,
   limits: {
     fileSize: 10 * 1024 * 1024, // 10MB

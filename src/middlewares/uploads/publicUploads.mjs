@@ -23,9 +23,14 @@ const setHeaders = (res) => {
 };
 
 // Images stay public; everything else in uploads is served as before
-export const publicUploads = [refusePrivate, express.static("uploads", { setHeaders })];
-
 export const NO_STORE = "no-store, no-cache, must-revalidate, proxy-revalidate";
+// Only reached when there is no such file: "not found" must not be remembered for a year
+const forgetMissing = (req, res, next) => {
+  res.set("Cache-Control", NO_STORE);
+  next();
+};
+export const publicUploads = [refusePrivate, express.static("uploads", { setHeaders }), forgetMissing];
+
 export const LONG_CACHE = "public, max-age=31536000, immutable";
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const MOUNT = "/api/uploads";

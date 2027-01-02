@@ -66,7 +66,7 @@ export async function listPhotoSearches({ page = 1, limit = 20, guess = "", answ
       where,
       omit: { thumb: true, photo: true, site_user_id: true },
       include: { site_user: { select: { id: true, name: true, email: true } } },
-      orderBy: { created_at: "desc" },
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
       skip: (safePage - 1) * take,
       take,
     }),

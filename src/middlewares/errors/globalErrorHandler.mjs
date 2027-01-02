@@ -4,6 +4,7 @@ const GENERAL = 'Something went wrong on our server.';
 
 // Errors that need their own words, found by err.code or err.type
 const KNOWN = {
+  P2000: [400, 'One of the texts is too long. Please make it shorter.'],
   P2002: [409, 'This URL slug or unique value is already taken. Please choose a different one.'],
   P2003: [400, 'This is linked to something that no longer exists, or is still in use.'],
   P2025: [404, 'This item no longer exists.'],
